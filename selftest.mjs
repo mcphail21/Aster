@@ -25,7 +25,8 @@ async function testHtml(html){
  calls=0;assert(await api.engine.compose('Compare two options')==='Revised answer'&&calls===3,'automatic reasoning');
  assert((await api.enhancedAsk('workbench')).text.includes('No live')||(await api.enhancedAsk('workbench')).text.includes('no live'),'disclosure');
  assert(!root.AsterReason.validRefs('invented [9]',1),'citation range');
- return {scripts:scripts.length,passed:results.length,results};
+ assert((await api.enhancedAsk('Can you learn and improve yourself?')).text.includes('Yes, within limits'),'learning capabilities');await api.send('Can you learn and improve yourself?');assert((await api.enhancedAsk('What do you need to be able to do this?')).text.includes('external GPU compute'),'learning follow-up');assert(api.engine.generationError(Error('No text returned')).startsWith('Cloud AI generation failed:'),'correct cloud error');api.engine.cloud=null;assert(api.engine.generationError(Error('No text returned')).startsWith('Local generation failed:'),'correct local error');return {scripts:scripts.length,passed:results.length,results};
 }
+
 const result=await testHtml(readFileSync(new URL('./index.html',import.meta.url),'utf8'));
 console.log(JSON.stringify(result,null,2));
