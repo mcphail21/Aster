@@ -1,0 +1,19 @@
+name: ASTER regression tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Integrated JavaScript tests
+        run: node selftest.mjs
+      - name: Python training script syntax
+        run: python3 -m py_compile train_lora.py
