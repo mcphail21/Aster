@@ -16,6 +16,8 @@ export function routeQuestion(text,mode='auto'){
  return {route:'free-standard',maxTokens:700};
 }
 export function plannerIntent(text){const q=text.trim().replace(/[?!.\s]+$/g,'');const m=q.match(/^(?:what(?:'s| is| have i got| do i have| am i doing| have i planned)|show me|show|list|check|tell me|tell me about|do i have (?:anything|any plans|any events))\s+(?:my\s+|on\s+|planned\s+|in my planner\s+)*(?:(?:upcoming\s+)?(?:schedule|calendar|planner|plans|events|tasks|appointments)(?:\s+(?:for|on|this))?\s*)?(today|tomorrow|this week|next 7 days|upcoming)?$/i);if(!m)return null;return /tomorrow/i.test(q)?'tomorrow':/today/i.test(q)?'today':'upcoming';}
+// Conservative draft-only intent; keep the user's wording and never invent a time.
+export function plannerDraft(text){const q=clean(text,2000).replace(/[.!]+$/g,'');if(!q||q.length>220||/[?\r\n]/.test(q))return null;const explicit=q.match(/^(?:remind me to|add (?:a )?task to|put (?:a )?reminder in my planner to)\s+(.+)$/i);const stated=q.match(/^(?:i have to|i need to|i must)\s+((?:phone|call|ring|email|contact|send|pay|book|collect|pick up|visit|attend|take|buy|cancel|renew|submit|finish|complete|check)\b.+\b(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday))$/i);const title=(explicit?.[1]||stated?.[1]||'').trim();return title&&title.length<=200?{title}:null;}
 export function safeZone(value){try{if(typeof value!=='string'||value.length>80)return 'UTC';new Intl.DateTimeFormat('en-GB',{timeZone:value}).format();return value;}catch{return 'UTC';}}
 const dayKey=(t,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(t);
 const dateLabel=(t,zone)=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t);
@@ -48,6 +50,7 @@ export async function intelligenceStore(tx,b,p,now){
   const query=clean(d.text,2000),period=plannerIntent(query),zone=safeZone(d.zone);
   const result={memoryAllowed:state.memory,notes:state.memory?retrieveMemory(state.notes,query):[],planner:null,localAnswer:null};
   if(d.plannerContext===true&&!state.planner)return err('Enable Planner access in AI settings first.',403);
+  const draft=plannerDraft(query);if(draft&&!d.plannerContext){result.taskDraft=draft;result.localAnswer='I can add this to your Planner: '+draft.title+'. Review the task and choose a due date or time if needed. Nothing has been saved yet.';return json(result);}
   if(period&&!state.planner){result.localAnswer='Enable Planner access in Personal AI settings to answer questions about your actual schedule. No Planner data was read.';return json(result);}
   if(state.planner&&(period||d.plannerContext===true)){const data=range(await schedule(tx,p,active),period||'upcoming',now,zone);if(period)result.localAnswer=plannerAnswer(data,period,zone);else{const privateData=range(await schedule(tx,p,active,true),'upcoming',now,zone);result.planner={events:privateData.events.slice(0,8),tasks:privateData.tasks.slice(0,8),undated:privateData.undated.slice(0,5),zone,window:'next seven days; personal events only, no shared event details'};}}
   return json(result);
