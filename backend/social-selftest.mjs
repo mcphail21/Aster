@@ -392,6 +392,9 @@ const orbitDocument={createElement:tag=>new OrbitNode(tag),createElementNS:(_,ta
 let opened=null;
 const orbitTest=new Function('$','document','api','groupAvatar','task','openGroup','button',gallerySource+';return {groups};')(orbitElement,orbitDocument,async()=>({groups:Array.from({length:14},(_,i)=>({id:String(i),name:"Group "+i}))}),(el,g)=>{el.textContent=g.name;},fn=>fn(),id=>{opened=id;},(label,fn)=>{const b=new OrbitNode('button');b.textContent=label;b.onclick=fn;return b;});
 await orbitTest.groups();
+eq(orbitElement('groupListView').hidden,false);eq(orbitElement('groupButtons').hidden,true);eq(orbitElement('groupListView').children.length,14);
+orbitElement('groupViewToggle').onclick();
+eq(orbitElement('groupListView').hidden,true);eq(orbitElement('groupButtons').hidden,false);
 const tiles=()=>orbitElement('groupButtons').children.filter(x=>x.className==='group-tile');
 eq(tiles().length,6);eq(orbitElement('groupOrbitPage').textContent,'1 / 3');eq(orbitElement('groupOrbitPrev').disabled,true);
 tiles()[0].onclick();eq(opened,'0');
@@ -910,4 +913,23 @@ eq(html.includes('<p>Intelligence that connects your world.</p>'),true);
 eq(html.includes('<title>ASTER — Your people. Your AI. Your universe.</title>'),true);
 eq(html.includes('EXPLORE <b>•</b> CREATE <b>•</b> DISCOVER'),false);
 eq(html.includes('Your AI partner for ideas, answers and deeper discovery.'),false);
+// V30: foreground feedback, no silent busy presses, background polls do not block controls or apply stale results.
+const actionSource=rendered.slice(rendered.indexOf('let actionVersion=0;'),rendered.indexOf('function button(text,fn)'));
+const workNode={hidden:true},notices=[],pollDoc={hidden:false};
+const actions=new Function('
+,'notice','document','let me={username:"owner"},epoch=0,busy=false;'+actionSource+';return {task,poll,advance:()=>epoch++,busy:()=>busy};')(()=>workNode,t=>notices.push(t),pollDoc);
+let releaseAction,releasePoll,applied=false,secondRan=false;
+const first=actions.task(()=>new Promise(r=>releaseAction=r));
+eq(workNode.hidden,false);eq(actions.busy(),true);
+await actions.task(()=>{secondRan=true;});eq(secondRan,false);eq(notices.at(-1).includes('ASTER is working'),true);
+releaseAction();await first;eq(workNode.hidden,true);eq(actions.busy(),false);
+const background=actions.poll('dm',async valid=>{await new Promise(r=>releasePoll=r);applied=valid();});
+eq(actions.busy(),false);
+await actions.poll('dm',()=>{throw Error('Duplicate poll');});
+await actions.task(()=>{secondRan=true;});eq(secondRan,true);
+releasePoll();await background;eq(applied,false);
+await actions.poll('dm',valid=>{applied=valid();});eq(applied,true);
+pollDoc.hidden=true;let hiddenRan=false;await actions.poll('dm',()=>{hiddenRan=true;});eq(hiddenRan,false);pollDoc.hidden=false;
+await actions.task(()=>{throw Error('Test failure');});eq(notices.at(-1),'Test failure');eq(workNode.hidden,true);
+eq(html.includes('id="workStatus"'),true);
 Date.now=clock;console.log('Social beta checks passed: '+n);
