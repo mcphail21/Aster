@@ -612,7 +612,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V27 · REFINEMENT/);
+assert.match(html,/V27\.1 · REFINEMENT/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -744,4 +744,28 @@ const navShow=new Function('$','document','closeGroupSettings','let current=null
 navShow('personal');eq(element('personal').hidden,false);eq(element('home').hidden,true);eq(classes.has('refine-ai'),true);eq(tabs[2]['aria-pressed'],'true');
 navShow('groups');eq(element('groups').hidden,false);eq(element('personal').hidden,true);eq(tabs[3]['aria-pressed'],'true');
 navShow('home');eq(classes.has('refine-home'),true);eq(tabs[0]['aria-pressed'],'true');
+// V27.1 composer: publishing consent is explicit and changes visibility only.
+now+=86400000;
+const beforeVisibility=(await call('profileView',{username:'friend'},eventFriend)).body.profile;
+eq((await call('profileVisibility',{visible:false},eventFriend)).status,200);
+eq((await call('feedList',{},eventFriend)).body.canPublish,false);
+eq((await call('feedCreate',{text:'Not public yet'},eventFriend)).status,403);
+eq((await call('profileVisibility',{visible:'yes'},eventFriend)).status,400);
+eq((await call('profileVisibility',{visible:true},eventFriend)).body.canPublish,true);
+const afterVisibility=(await call('profileView',{username:'friend'},eventFriend)).body.profile;
+eq(afterVisibility.name,beforeVisibility.name);eq(afterVisibility.bio,beforeVisibility.bio);eq(JSON.stringify(afterVisibility.links),JSON.stringify(beforeVisibility.links));eq(afterVisibility.avatar,beforeVisibility.avatar);
+eq((await call('feedCreate',{text:'Post after enabling visibility'},eventFriend)).status,200);
+eq((await call('profileModerate',{username:'friend',suspended:true},ownerCookie)).status,200);
+eq((await call('profileVisibility',{visible:true},eventFriend)).status,403);
+eq((await call('feedCreate',{text:'Moderation still applies'},eventFriend)).status,403);
+eq((await call('profileModerate',{username:'friend',suspended:false},ownerCookie)).status,200);
+assert.match(html,/<dialog id="postComposer"/);assert.match(html,/id="enablePostVisibility"/);assert.match(html,/id="postImagePreview"/);assert.match(html,/id="quickPhoto"/);
+eq(html.includes('<details id="composePost"'),false);
+const composerSource=rendered.slice(rendered.indexOf('function updateComposer()'),rendered.indexOf('function composerAvatar('));
+const composerNodes=new Map(),composerNode=id=>{if(!composerNodes.has(id))composerNodes.set(id,{hidden:false,value:'',files:[]});return composerNodes.get(id);};
+const composerTest=new Function('$','let composerProfile=null,feedPublishAllowed=false,composerSending=false;'+composerSource+';return (p,sending)=>{composerProfile=p;composerSending=sending;updateComposer();};')(composerNode);
+composerNode('postText').value='My draft';composerTest({visible:false,suspended:false},false);eq(composerNode('publishPost').disabled,true);eq(composerNode('enablePostVisibility').hidden,false);
+composerTest({visible:true,suspended:false},false);eq(composerNode('publishPost').disabled,false);eq(composerNode('postVisibilityGate').hidden,true);eq(composerNode('postText').value,'My draft');
+composerTest({visible:true,suspended:true},false);eq(composerNode('publishPost').disabled,true);eq(composerNode('enablePostVisibility').hidden,true);
+composerNode('postText').value='';composerTest({visible:true,suspended:false},false);eq(composerNode('publishPost').disabled,true);composerNode('postPhoto').files=[{}];composerTest({visible:true,suspended:false},false);eq(composerNode('publishPost').disabled,false);composerTest({visible:true,suspended:false},true);eq(composerNode('publishPost').disabled,true);
 Date.now=clock;console.log('Social beta checks passed: '+n);
