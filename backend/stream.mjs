@@ -12,7 +12,7 @@ export async function readProviderStream(response,onDelta,signal){
   if(c.error||c.finish_reason==='error'||c.finish_reason==='tool_calls'||c.delta?.tool_calls)throw Error('Unsupported provider output.');
   if(c.finish_reason==='content_filter'||c.delta?.refusal)throw Object.assign(Error('The AI provider declined this request.'),{status:422});
   const delta=c.delta?.content;
-  if(typeof delta==='string'&&delta){if(text.length+delta.length>4000)throw Error('AI reply exceeded storage limit.');text+=delta;onDelta(delta);}
+  if(typeof delta==='string'&&delta){const remaining=12000-text.length,part=delta.slice(0,remaining);text+=part;if(part)onDelta(part);if(part.length<delta.length){finish='length';done=true;return;}}
   if(c.finish_reason)finish=c.finish_reason;
  }
  try{
