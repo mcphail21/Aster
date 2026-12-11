@@ -9,6 +9,7 @@ const installed=()=>{try{return JSON.parse(readFileSync(join(pkg,'package.json')
 if(!installed())execFileSync('npm',['install','--prefix',dependencyDir,'--no-package-lock','--ignore-scripts','--omit=optional'],{cwd:dir,stdio:'inherit'});
 if(!installed())throw Error('Unexpected PDF.js version');
 const dest=join(dir,'document-assets','social','document-assets','pdfjs');mkdirSync(dest,{recursive:true});
+cpSync(join(dir,'document-extract.mjs'),join(dest,'..','document-extract.mjs'));
 for(const name of ['pdf.mjs','pdf.worker.mjs'])cpSync(join(pkg,'legacy','build',name),join(dest,name));
 for(const name of ['cmaps','standard_fonts','LICENSE'])cpSync(join(pkg,name),join(dest,name),{recursive:true});
 console.log('ASTER static PDF reader assets built: '+version);
