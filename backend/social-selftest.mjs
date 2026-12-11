@@ -1,3 +1,4 @@
+import {plannerIntent} from './intelligence.mjs';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
@@ -819,6 +820,7 @@ await drawerTest.drawerNavigate('membership');eq(drawerNode('membershipDetails')
 const drawerBefore=drawerCalls.length;await drawerTest.drawerNavigate('operator');eq(drawerCalls.length,drawerBefore);
 drawerTest.clearDrawerIdentity();eq(drawerNode('drawerHandle').textContent,'');eq(drawerNode('headerAvatar').textContent,'✦');eq(drawerNode('drawerBadge').hidden,true);
 // V28: consent boundaries, selected free models, local Planner, memory and Sync.
+for(const [q,period] of [["What's on my Planner today?",'today'],['What am I doing tomorrow?','tomorrow'],['Show my upcoming appointments','upcoming'],['Show my tasks','upcoming'],['Tell me about my rugby project',null]])eq(plannerIntent(q),period);
 now+=86400000;
 eq((await call('intelligenceState')).status,401);
 eq((await call('intelligenceContext',{text:'my planner'},ownerCookie)).status,404);
