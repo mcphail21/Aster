@@ -1,4 +1,4 @@
-import {plannerIntent,plannerDraft,temporalContext,relativeDate,temporalAnswer,repeatRule,nextRepeat,proactiveItems,routeQuestion} from './intelligence.mjs';
+import {plannerIntent,plannerDraft,temporalContext,relativeDate,temporalAnswer,repeatRule,nextRepeat,proactiveItems,routeQuestion,selectConversation,followupQuery,retrieveMemory,pendingTaskReply} from './intelligence.mjs';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
@@ -290,7 +290,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V31.0'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V31.1'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -640,7 +640,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V31\.0 · ADVANCED INTELLIGENCE/);
+assert.match(html,/V31\.1 · CONTEXTUAL INTELLIGENCE/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -894,7 +894,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V31.0 · ADVANCED INTELLIGENCE'),true);
+eq(html.includes('V31.1 · CONTEXTUAL INTELLIGENCE'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
@@ -1092,5 +1092,41 @@ await call('personalConsent',{allow:true},ownerCookie);
 const response=await reasoningWorker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:ownerCookie},body:JSON.stringify({op:'personalAI',thread:thread.id,text:'Solve this reasoning problem',consent:true,useKnowledge:false,answerMode:'think'})}),env);
 eq(response.status,200);const result=await response.json();eq(result.route,'free-reasoning');eq(result.model,'google/gemma-4-31b-it:free');
 eq(models.join(','),'nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-31b-it:free');
+}
+// V31.1: bounded history, topic continuity, private exclusions and persisted task suggestions.
+{
+const turns=[{question:'Discuss the estate agency application',answer:'Application facts',at:1},{question:'Rugby team training',answer:'Training details',at:2},{question:'Private calendar',answer:'PRIVATE_CONTEXT_SECRET',plannerPrivate:true,at:3},...Array.from({length:5},(_,i)=>({question:'Ordinary question '+i,answer:'Ordinary answer '+i,at:4+i}))];
+const context=selectConversation(turns,'What about the estate agency application?');
+eq(context.length<=6,true);eq(context.some(t=>t.question.includes('estate agency')),true);eq(context.some(t=>t.answer.includes('PRIVATE_CONTEXT_SECRET')),false);eq(context.at(-1).at,8);
+eq(followupQuery('Yes',[{question:'Rugby training',answer:'answer'}]).includes('Rugby training'),true);
+eq(followupQuery('New unrelated topic',[{question:'Rugby training',answer:'answer'}]),'New unrelated topic');
+eq(followupQuery('Yes',[{question:'SECRET',answer:'private',plannerPrivate:true}]).includes('SECRET'),false);
+const memory=retrieveMemory([{title:'Rugby training',text:'Tuesday',updated:1},{title:'General note',text:'Rugby training',updated:2}],'rugby training');
+eq(memory[0].title,'Rugby training');
+const long=selectConversation(Array.from({length:10},(_,i)=>({question:'q'.repeat(2000),answer:'a'.repeat(4000),at:i})), 'q');
+eq(long.reduce((n,t)=>n+t.question.length+t.answer.length+60,0)<=11000,true);
+eq(pendingTaskReply('Yes',{title:'Call agent',date:'2026-12-14'}).taskDraft.title,'Call agent');
+eq(pendingTaskReply('No',{title:'Call agent'}).taskDraft,null);
+eq(pendingTaskReply('Yes',null),null);
+await call('intelligenceSettings',{planner:true,memory:true},ownerCookie);
+const thread=(await call('personalCreate',{},ownerCookie)).body.thread;
+const payload={thread:thread.id,consent:true,useKnowledge:false,zone:'Europe/London'};
+const before=sent.length,initial=(await call('plannerList',{},ownerCookie)).body.items.length;
+const proposed=await call('personalAI',{...payload,text:'I have to phone the estate agents tomorrow'},ownerCookie);
+eq(proposed.status,200);eq(proposed.body.thread.pendingTaskDraft.title,'phone the estate agents tomorrow');
+const restored=(await call('personalRead',{thread:thread.id},ownerCookie)).body.thread;
+eq(restored.pendingTaskDraft.date,proposed.body.taskDraft.date);
+const yes=await call('personalAI',{...payload,text:'Yes'},ownerCookie);
+eq(yes.status,200);eq(yes.body.localPlanner,true);eq(yes.body.taskDraft.date,restored.pendingTaskDraft.date);eq(sent.length,before);
+eq((await call('plannerList',{},ownerCookie)).body.items.length,initial);
+const review={thread:thread.id,revision:yes.body.thread.revision,title:yes.body.taskDraft.title,due:now+3600000,confirm:true};
+eq((await call('intelligenceTask',{...review,revision:restored.revision},ownerCookie)).status,409);
+const saved=await call('intelligenceTask',review,ownerCookie);
+eq(saved.status,200);eq(saved.body.thread.pendingTaskDraft,undefined);
+eq((await call('intelligenceTask',review,ownerCookie)).status,409);
+eq((await call('plannerList',{},ownerCookie)).body.items.length,initial+1);
+await call('personalAI',{...payload,text:'Remind me to check the application'},ownerCookie);
+const no=await call('personalAI',{...payload,text:'No'},ownerCookie);
+eq(no.status,200);eq(no.body.localPlanner,true);eq(no.body.thread.pendingTaskDraft,undefined);eq(sent.length,before);
 }
 Date.now=clock;console.log('Social beta checks passed: '+n);
