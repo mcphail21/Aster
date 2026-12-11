@@ -44,7 +44,7 @@ export async function feedStore(tx,b,p,now){
    const page=post.page?await visiblePage(tx,b,p,post.page):null;if(post.page&&!page)continue;
    if(mode==='page'&&post.page!==d.page)continue;
    if(mode==='local'&&(!page||!localMatch(page.area,area)))continue;
-   if(mode==='custom'){const cats=prefs.categories;if(page?!cats.includes(page.type)&&!(cats.includes('following')&&page.followers.includes(id)):!cats.includes('people')&&!(cats.includes('friends')&&(p.friends||[]).includes(post.author))&&!(cats.includes('following')&&(p.following||[]).includes(post.author))&&post.author!==id)continue;}
+   if(mode==='custom'){const cats=prefs.categories;if(page?!cats.includes(page.type)&&!(cats.includes('following')&&page.followers.includes(id)):!cats.includes('people')&&!(cats.includes('friends')&&(p.friends||[]).includes(post.author))&&!(cats.includes('following')&&(p.following||[]).includes(post.author)) )continue;}
    if(['public','community','business','news'].includes(mode)&&page?.type!==mode)continue;
    if(mode==='friends'&&(page||post.author!==id&&!(p.friends||[]).includes(post.author)))continue;
    let via=null,activityAt=post.at;
