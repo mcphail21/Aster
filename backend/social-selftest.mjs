@@ -803,7 +803,7 @@ assert.match(html,/id="aiWelcome"/);
 assert.match(html,/id="personalHistoryButton" aria-label="Conversation history"/);
 assert.match(html,/id="newPersonal" aria-label="New chat"/);
 assert.match(html,/id="dmFindFriends" type="button">＋ New conversation/);
-assert.match(html,/Membership &amp; Premium/);
+assert.match(html,/Membership plans/);
 assert.match(html,/Operator dashboard/);
 assert.match(rendered,/menu\.append\(trigger,tools\);author\.append\(menu\)/);
 assert.match(rendered,/commentMenu\.append\(commentSummary\)/);
