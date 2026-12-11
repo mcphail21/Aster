@@ -1,4 +1,8 @@
-# ASTER — Your people. Your AI.
+# ASTER — Your people. Your AI. Your universe.
+
+**Intelligence that connects your world.**
+
+Secondary promotional slogan: Think. Connect. Evolve.
 
 ASTER is an AI-powered social platform in development, combining everyday personal AI, private group conversations, configurable AI personalities and research tools.
 
