@@ -612,7 +612,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V27\.3 · REFINEMENT/);
+assert.match(html,/V27\.4 · REFINEMENT/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -796,4 +796,26 @@ const categoryArt=new Set();
 for(const [,mode,body] of categoryButtons){const icon=body.match(/<svg[^>]*viewBox="0 0 24 24"[^>]*stroke-width="1\.6"[^>]*aria-hidden="true"[^>]*>([\s\S]*?)<\/svg>/);assert.ok(icon,'Missing accessible outline icon '+mode);assert.match(body,/<small>[^<]+<\/small>/);categoryArt.add(icon[1]);}
 eq(categoryArt.size,10);
 assert.match(html,/#feed \.feed-heading #feedRefresh\{[^}]*flex:0 0 44px/);
+// V27.4: profile navigation, modal controls, private identity reset and route coverage.
+assert.match(html,/id="homeProfileMenu"[^>]*aria-haspopup="dialog"[^>]*aria-controls="profileDrawer"/);
+assert.match(html,/<dialog id="profileDrawer" aria-labelledby="drawerTitle">/);
+assert.match(html,/id="drawerOperator" hidden/);
+const drawerHtml=html.slice(html.indexOf('<dialog id="profileDrawer"'),html.indexOf('</dialog>',html.indexOf('<dialog id="profileDrawer"')));
+const drawerKeys=[...drawerHtml.matchAll(/data-drawer="([^"]+)"/g)].map(m=>m[1]);
+eq(drawerKeys.length,23);eq(new Set(drawerKeys).size,23);
+for(const key of ['profile','home','feed','personal','inbox','groups','friends','planner','knowledge','notifications','public','community','business','news','local','custom','saved','account','membership','privacy','about','operator','logout'])assert.ok(drawerKeys.includes(key));
+const drawerSource=rendered.slice(rendered.indexOf('function renderDrawerIdentity('),rendered.indexOf('$("homeProfileMenu").onclick=openDrawer;'));
+const drawerNodes=new Map(),drawerCalls=[];
+const drawerNode=id=>{if(!drawerNodes.has(id))drawerNodes.set(id,{open:false,hidden:false,textContent:'',setAttribute(k,v){this[k]=v;},showModal(){this.open=true;},close(){this.open=false;},focus(){},scrollIntoView(){}});return drawerNodes.get(id);};
+const record=(name)=>(...args)=>{drawerCalls.push([name,...args]);};
+const drawerTest=new Function('$','api','composerAvatar','show','openProfile','openPersonal','session','selectFeed','loadHome','loadDMs','groups','friends','loadPlanner','knowledgeStats','loadNotifications','let me={name:"Test",username:"friend",moderator:false};'+drawerSource+';return {openDrawer,closeDrawer,clearDrawerIdentity,renderDrawerIdentity,drawerNavigate};')(drawerNode,async()=>({}),record('avatar'),record('show'),record('profile'),record('personal'),record('session'),record('feed'),record('home'),record('inbox'),record('groups'),record('friends'),record('planner'),record('knowledge'),record('notifications'));
+drawerTest.renderDrawerIdentity({name:'Tester'});eq(drawerNode('drawerName').textContent,'Tester');eq(drawerNode('drawerHandle').textContent,'@friend');eq(drawerNode('drawerOperator').hidden,true);
+drawerTest.openDrawer();eq(drawerNode('profileDrawer').open,true);eq(drawerNode('homeProfileMenu')['aria-expanded'],'true');
+drawerTest.closeDrawer();eq(drawerNode('profileDrawer').open,false);
+await drawerTest.drawerNavigate('saved');eq(drawerCalls.at(-1)[0],'feed');eq(drawerCalls.at(-1)[1],'saved');
+await drawerTest.drawerNavigate('planner');eq(drawerCalls.at(-1)[0],'planner');
+await drawerTest.drawerNavigate('community');eq(drawerNode('pageDirectory').open,true);
+await drawerTest.drawerNavigate('membership');eq(drawerNode('membershipDetails').open,true);
+const drawerBefore=drawerCalls.length;await drawerTest.drawerNavigate('operator');eq(drawerCalls.length,drawerBefore);
+drawerTest.clearDrawerIdentity();eq(drawerNode('drawerHandle').textContent,'');eq(drawerNode('headerAvatar').textContent,'✦');eq(drawerNode('drawerBadge').hidden,true);
 Date.now=clock;console.log('Social beta checks passed: '+n);
