@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {makeWorker,reserve,validate,Quota} from './worker.mjs';
+import {paidConfig,reservePaid,tryPaidFallback} from './paid-model.mjs';
+import {readProviderStream} from './stream.mjs';
 const day=Date.UTC(2026,11,11),code='test_beta_code_12345678901234567890',origin='https://mcphail21.github.io';
 const originalNow=Date.now;Date.now=()=>day;
 const body={messages:[{role:'user',content:'hello'}],consent:true};
@@ -50,5 +52,20 @@ ck(reserve(undefined,'tester',day,'free',true).ok===false);
 // Transport error recovery uses the original logical request allowance.
 data=undefined;let transportAttempts=0;const transportWorker=makeWorker(async()=>{if(++transportAttempts===1)throw Error('Provider disconnected');return replyMock('Recovered after connection failure');});
 const transport=await transportWorker.fetch(mk(),env);ck(transport.status===200);ck((await transport.json()).retried===true);ck(transportAttempts===2&&data.total===2&&data.users.tester.n===1);
+// V31.2: paid inference is impossible without explicit owner approval and a verified capped key.
+{
+const config={...env,ASTER_PAID_ENABLED:'true',ASTER_PAID_ROUTER_KEY:'separate-fake-paid-key',ASTER_PAID_MODEL:'google/gemma-4-31b-it',ASTER_PAID_LIMIT_USD:'1'};
+ck(!paidConfig(env,'owner',true));ck(!paidConfig(config,'tester',true));ck(!paidConfig(config,'owner',false));ck(!paidConfig({...config,ASTER_PAID_ROUTER_KEY:config.OPENROUTER_API_KEY},'owner',true));ck(!paidConfig({...config,ASTER_PAID_MODEL:'openrouter/auto'},'owner',true));ck(!!paidConfig(config,'owner',true));
+let state;for(let i=0;i<5;i++){const next=reservePaid(state,day,1);ck(next.ok);state=next.state;}
+ck(!reservePaid(state,day,1).ok);ck(!reservePaid(state,day+86400000,1).ok);ck(state.total===1000000);ck(!reservePaid(undefined,day,NaN).ok);
+let requests=[],reservations=0,limit=null;
+const upstream=async(url,opts)=>{requests.push({url,body:opts.body?JSON.parse(opts.body):null});if(url.endsWith('/key'))return new Response(JSON.stringify({data:{limit,limit_reset:null,limit_remaining:limit}}));return replyMock('Paid preview mock');};
+const args={env:config,id:'owner',allowed:true,payload:validate(body),upstream,signal:new AbortController().signal,reserve:async()=>{reservations++;return true;}};
+ck(await tryPaidFallback({...args,allowed:false})===null);ck(requests.length===0);
+ck(await tryPaidFallback(args)===null);ck(requests.length===1&&reservations===0);
+limit=1;const answer=await tryPaidFallback(args);ck(answer?.paidFallback===true);ck(reservations===1);ck(requests.at(-1).body.model==='google/gemma-4-31b-it');ck(requests.at(-1).body.provider.max_price.completion===4);ck(requests.at(-1).body.stream===false);
+const content='a'.repeat(13000),event='data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n\n';let emitted='';
+const stream=await readProviderStream(new Response(event),chunk=>emitted+=chunk);ck(stream.text.length===12000&&emitted.length===12000&&stream.finish==='length');
+}
 Date.now=originalNow;
 console.log('Backend checks passed: '+n);
