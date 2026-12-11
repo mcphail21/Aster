@@ -384,4 +384,11 @@ tiles()[0].onclick();eq(opened,'0');
 orbitElement('groupOrbitNext').onclick();eq(orbitElement('groupOrbitPage').textContent,'2 / 3');eq(tiles().length,6);
 orbitElement('groupOrbitNext').onclick();eq(tiles().length,2);eq(orbitElement('groupOrbitNext').disabled,true);tiles()[1].onclick();eq(opened,'13');
 orbitElement('groupOrbitPrev').onclick();eq(tiles().length,6);
+// V21.3: prevent the legacy button width and percentage-height sizing regression.
+const orbitCSS=html.match(/<style>([\s\S]*?)<\/style>/)[1];
+assert.doesNotMatch(orbitCSS,/#groupButtons button\{[^}]*width:100%/);
+const tileRule=orbitCSS.match(/#groupButtons \.group-tile\{([^}]+)\}/)[1];
+assert.match(tileRule,/width:19%;height:19%/);
+assert.match(tileRule,/margin:0/);
+assert.match(orbitCSS,/#groupButtons \.group-tile \.group-avatar\{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:1/);
 Date.now=clock;console.log('Social beta checks passed: '+n);
