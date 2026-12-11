@@ -1,4 +1,4 @@
-const CACHE='aster-orbit-shell-v1';
+const CACHE='aster-aurora-shell-v1';
 const FILES=['index.html','manifest.webmanifest','aster-eclipse-180.png','aster-eclipse-192.png','aster-eclipse-512.png'];
 const asset=n=>new URL(n,self.registration.scope).href;
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(n=>new Request(asset(n),{cache:'reload'})))).then(()=>self.skipWaiting())));
