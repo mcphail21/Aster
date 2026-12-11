@@ -227,4 +227,11 @@ eq((await call('personalCreate',{},friendCookie)).status,429);
 eq((await call('personalForget',{},friendCookie)).status,200);eq((await call('personalState',{},friendCookie)).body.threads.length,0);
 eq((await call('personalForget',{},ownerCookie)).status,200);eq((await call('personalState',{},ownerCookie)).body.memory.length,0);
 eq(JSON.stringify([...instance('aster-social-v1').map.entries()]).includes('first private question'),false);
+const beforeIdentity=sent.length;
+const identityReply=await call('personalAI',{text:'Who are you?',consent:true},ownerCookie);eq(identityReply.status,200);eq(identityReply.body.platformInfo,true);eq(identityReply.body.text.includes('ASTER'),true);eq(identityReply.body.text.includes('OpenRouter'),true);
+const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
+const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V20'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq((await call('personalForget',{},ownerCookie)).status,200);
+
 Date.now=clock;console.log('Social beta checks passed: '+n);
