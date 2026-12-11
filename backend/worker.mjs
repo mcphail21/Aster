@@ -21,7 +21,7 @@ export class Quota {
 }
 export function makeWorker(upstream=fetch,sourceFetch=fetch){async function chatFor(id,body,env,origin=''){let payload;try{payload=validate(body);}catch(e){return reply({error:e.message},400,origin);}
 const entitlement=planFor(env,id);
-const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),50000);
+const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),35000);
 try{
  for(let attempt=0;attempt<2;attempt++){
   let quota;
@@ -41,7 +41,7 @@ try{
   return reply({error:'The AI model did not return an answer. Please try again; your question is preserved.'},502,origin);
  }
  return reply({error:'AI provider temporarily unavailable.'},502,origin);
-}catch{return reply({error:'AI request failed or timed out. Your question is preserved.'},502,origin);}finally{clearTimeout(timer);}
+}catch{return reply({error:ctl.signal.aborted?'The AI provider took too long to respond. Your question is preserved; please try again.':'AI request failed. Your question is preserved.'},502,origin);}finally{clearTimeout(timer);}
 }const worker={async fetch(req,env){const url=new URL(req.url),origin=req.headers.get('Origin')||'';if(url.pathname==='/'&&req.method==='GET')return Response.redirect(url.origin+'/social',302);if(url.pathname==='/social'||url.pathname.startsWith('/social/'))return handleSocial(req,env,{codes:config(env),identity,html:socialHtml,sourceFetch,registeredAI:(id,body)=>chatFor(id,body,env),ai:(invite,body)=>worker.fetch(new Request(url.origin+'/v1/chat',{method:'POST',headers:{Authorization:'Bearer '+invite,'Content-Type':'application/json'},body:JSON.stringify(body)}),env)});if(origin&&origin!==ORIGIN)return reply({error:'Origin not permitted.'},403);if(req.method==='OPTIONS'){if(origin!==ORIGIN)return reply({error:'Forbidden.'},403);return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'600','Vary':'Origin','Cache-Control':'no-store'}});}
 if(req.method!=='POST'||!['/v1/session','/v1/chat'].includes(url.pathname))return reply({error:'Not found.'},404,origin);
 const codes=config(env);if(env.ENABLED!=='true'||!codes||!env.OPENROUTER_API_KEY||!env.QUOTA)return reply({error:'ASTER beta is not configured.'},503,origin);
