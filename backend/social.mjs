@@ -1,5 +1,6 @@
 // ASTER V16 closed adult beta. No payment, open registration or background AI.
 import qrcode from './vendor/qrcode.mjs';
+import {feedStore} from './feed.mjs';
 import {publicResearch,knowledgeStore} from './knowledge.mjs';
 const DAY=86400000, TTL=30*DAY, COOKIE='__Host-aster_session';
 const modes=['Neutral','Banter','Thoughtful','Intellectual','Debate','Professional'];
@@ -51,6 +52,7 @@ export async function socialStore(storage,request){
   if(!session||session.expires<=now||session.id!==b.id||session.stamp!==b.stamp)return err('Sign in again.',401);
   const id=session.id,p=await get('p:'+id);if(!p)return err('Account unavailable.',401);
   const d=b.data||{};
+  if(b.op.startsWith('feed'))return feedStore(tx,b,p,now);
   if(b.op.startsWith('knowledge'))return knowledgeStore(tx,b,id,now);
   if(b.op==='logout'){await del('s:'+b.hash);p.sessions=p.sessions.filter(h=>h!==b.hash);await put('p:'+id,p);return json({ok:true});}
   if(b.op==='me')return json({username:id,name:p.name,referral:p.referral,referred:!!p.referredBy,plan:'free',blocked:p.blocked||[],moderator:id==='owner'});
@@ -230,7 +232,7 @@ export async function handleSocial(req,env,{codes,identity,ai,html,sourceFetch=f
   const saved=await store({...common,op:'postAI',data:{group:d.group,text:answer.text,question,mode}});if(!saved.ok)return saved;return json({ok:true,remaining:answer.remaining});
  }
  if(op==='groupQR'){const r=await store({...common,op:'read'});if(!r.ok)return r;const g=(await r.json()).group;if(!g.owner||!hex(g.invite))return err('Group owner only.',403);const url=u.origin+'/social?view=groups#join='+g.invite;const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount();return json({size:n,rows:Array.from({length:n},(_,y)=>Array.from({length:n},(_,x)=>qr.isDark(y,x)?'1':'0').join(''))});}
- const allowed=['profileSave','profileView','profileFollow','profileReport','profileModerate','knowledgeSearch','knowledgeStats','knowledgeReview','knowledgeApprove','knowledgeDelete','findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
+ const allowed=['feedList','feedCreate','feedDelete','feedReact','feedComment','feedCommentDelete','feedReport','feedModerate','profileSave','profileView','profileFollow','profileReport','profileModerate','knowledgeSearch','knowledgeStats','knowledgeReview','knowledgeApprove','knowledgeDelete','findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
  if(!allowed.includes(op))return err('Unknown action.',404);
  return store({...common,op});
 }
