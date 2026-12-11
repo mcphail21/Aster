@@ -282,7 +282,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V30.4'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V30.4.1'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -628,7 +628,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V30\.4 · PROACTIVE INTELLIGENCE/);
+assert.match(html,/V30\.4\.1 · PROACTIVE INTELLIGENCE/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -882,7 +882,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V30.4 · PROACTIVE INTELLIGENCE'),true);
+eq(html.includes('V30.4.1 · PROACTIVE INTELLIGENCE'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
@@ -1024,7 +1024,7 @@ const counts=proactiveItems([{id:'1',title:'overdue',due:spring-1},{id:'2',title
 eq(counts.overdue,1);eq(counts.today,1);eq(counts.events,1);eq(counts.items.length,3);
 const before=sent.length;
 eq((await call('intelligenceProactive')).status,401);
-eq((await call('intelligenceProactive',{zone:'Europe/London'},ownerCookie)).body.enabled,false);
+eq((await call('intelligenceState',{},ownerCookie)).body.proactive,true);eq((await call('intelligenceState',{},ownerCookie)).body.planner,false);eq((await call('intelligenceProactive',{zone:'Europe/London'},ownerCookie)).body.enabled,true);
 eq((await call('intelligenceSettings',{planner:true,memory:true,proactive:'yes'},ownerCookie)).status,400);
 eq((await call('intelligenceSettings',{planner:true,memory:true,proactive:true},ownerCookie)).body.proactive,true);
 const due=now-1000;
@@ -1041,7 +1041,13 @@ const complete=await call('plannerUpdate',{item:item.id,done:true,expectedDue:du
 eq(complete.status,200);const advanced=complete.body.items.find(t=>t.id===item.id);eq(advanced.due,nextRepeat(due,item.repeat,now));eq(advanced.done,false);eq(advanced.lastCompleted,now);
 eq((await call('plannerUpdate',{item:item.id,done:true,expectedDue:due},ownerCookie)).status,409);
 eq((await call('plannerAdd',{title:'Invalid repeat',due:null,repeat:'daily',zone:'Europe/London'},ownerCookie)).status,400);
-eq((await call('intelligenceSettings',{planner:false,memory:true,proactive:true},ownerCookie)).body.proactive,false);
+eq((await call('intelligenceSettings',{planner:false,memory:true,proactive:true},ownerCookie)).body.proactive,true);
+eq((await call('intelligenceProactive',{},ownerCookie)).body.enabled,true);
+eq((await call('intelligencePlanner',{period:'today'},ownerCookie)).status,403);
+eq((await call('intelligenceSettings',{planner:false,memory:true,proactive:false},ownerCookie)).body.proactive,false);
+eq((await call('intelligenceSettings',{planner:true,memory:true},ownerCookie)).body.proactive,false);
+eq((await call('personalForget',{},ownerCookie)).status,200);
+eq((await call('intelligenceState',{},ownerCookie)).body.proactive,false);
 const disabled=await call('intelligenceProactive',{},ownerCookie);eq(disabled.body.enabled,false);eq(disabled.body.items.length,0);
 eq(sent.length,before);
 eq(html.includes('id="intelligenceProactiveAllowed"'),true);eq(html.includes('id="plannerRepeat"'),true);eq(html.includes('id="proactiveHome"'),true);
