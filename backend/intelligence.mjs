@@ -48,6 +48,7 @@ export async function intelligenceStore(tx,b,p,now){
   const query=clean(d.text,2000),period=plannerIntent(query),zone=safeZone(d.zone);
   const result={memoryAllowed:state.memory,notes:state.memory?retrieveMemory(state.notes,query):[],planner:null,localAnswer:null};
   if(d.plannerContext===true&&!state.planner)return err('Enable Planner access in AI settings first.',403);
+  if(period&&!state.planner){result.localAnswer='Enable Planner access in Personal AI settings to answer questions about your actual schedule. No Planner data was read.';return json(result);}
   if(state.planner&&(period||d.plannerContext===true)){const data=range(await schedule(tx,p,active),period||'upcoming',now,zone);if(period)result.localAnswer=plannerAnswer(data,period,zone);else{const privateData=range(await schedule(tx,p,active,true),'upcoming',now,zone);result.planner={events:privateData.events.slice(0,8),tasks:privateData.tasks.slice(0,8),undated:privateData.undated.slice(0,5),zone,window:'next seven days; personal events only, no shared event details'};}}
   return json(result);
  }
