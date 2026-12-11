@@ -54,6 +54,18 @@ export async function accountStore(tx,b,p,now){
   await put('p:'+id,{id,deleted:true});
   return json({ok:true});
  }
+ if(b.op==='operatorRemoveReported'){
+  if(id!=='owner')return err('Forbidden.',403);
+  const reports=await get('reports')||[],r=reports.find(x=>x.id===d.report);if(!r||!hex(r.message)||r.kind&&r.kind!=='dm')return err('Reported message unavailable.',404);
+  let removed=false;
+  if(r.kind==='dm'){
+   for(const [key,t] of await tx.list({prefix:'dm:'})){if(!Array.isArray(t.messages)||!key.split(':').slice(1).includes(r.by))continue;const m=t.messages.find(x=>x.id===r.message&&x.from===r.user);if(m){t.messages=t.messages.filter(x=>x.id!==r.message);await put(key,t);removed=true;break;}}
+  }else{
+   for(const gid of await get('groups')||[]){const key='g:'+gid,g=await get(key);if(!g||!g.messages.some(m=>m.id===r.message&&m.user===r.user))continue;g.messages=g.messages.filter(m=>m.id!==r.message);g.aiRevision=(g.aiRevision||0)+1;await put(key,g);removed=true;break;}
+  }
+  if(!removed)return err('Message already unavailable.',404);
+  const log=await get('moderation:log')||[];log.push({action:'removeReportedMessage',report:r.id,at:now});await put('moderation:log',log.slice(-100));return json({ok:true});
+ }
  if(b.op==='operatorStats'){
   if(id!=='owner')return err('Forbidden.',403);
   const profiles=[...(await tx.list({prefix:'p:'})).values()].filter(x=>!x.deleted);
