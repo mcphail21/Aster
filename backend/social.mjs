@@ -114,11 +114,12 @@ export async function socialStore(storage,request){
   if(b.op.startsWith('knowledge'))return knowledgeStore(tx,b,id,now);
   if(b.op==='logout'){await del('s:'+b.hash);p.sessions=p.sessions.filter(h=>h!==b.hash);await put('p:'+id,p);return json({ok:true});}
   // Personal AI is account-scoped; neither group members nor the operator can read it via the API.
-  if(['personalState','personalSettings','personalCreate','personalRead','personalDelete','personalForget','personalPrepare','personalSave'].includes(b.op)){
+  if(['personalState','personalSettings','personalConsent','personalCreate','personalRead','personalDelete','personalForget','personalPrepare','personalSave'].includes(b.op)){
    const key='personal:v1:'+id, state=await get(key)||{mode:'Neutral',memory:[],threads:[]};
    const premium=(b.entitlement||planFor({},id)).plan==='premium', threadLimit=premium?20:5, turnLimit=premium?30:10;
-   const publicState=()=>({mode:state.mode,memory:state.memory,threads:state.threads.map(t=>({id:t.id,title:t.title,updated:t.updated,count:t.count??t.turns?.length??0})),threadLimit,turnLimit,memoryLimit:premium?10:3});
+   const publicState=()=>({sharingAllowed:state.sharingVersion===1,mode:state.mode,memory:state.memory,threads:state.threads.map(t=>({id:t.id,title:t.title,updated:t.updated,count:t.count??t.turns?.length??0})),threadLimit,turnLimit,memoryLimit:premium?10:3});
    if(b.op==='personalState')return json(publicState());
+   if(b.op==='personalConsent'){if(typeof d.allow!=='boolean')return err('Choose whether to enable AI sharing.');state.sharingVersion=d.allow?1:0;await put(key,state);return json(publicState());}
    if(b.op==='personalSettings'){
     if(!modes.includes(d.mode)||!Array.isArray(d.memory)||d.memory.length>(premium?10:3)||d.memory.some(x=>typeof x!=='string'||!x.trim()||x.length>200))return err('Invalid AI settings or memory limit.');
     state.mode=d.mode;state.memory=d.memory.map(x=>x.trim());await put(key,state);return json(publicState());
@@ -136,8 +137,9 @@ export async function socialStore(storage,request){
    if(!Array.isArray(t.turns))return err('Conversation unavailable.',409);
    if(b.op==='personalRead')return json({thread:t});
    if(b.op==='personalDelete'){state.threads=state.threads.filter(x=>x.id!==t.id);await del(threadKey);await put(key,state);return json({ok:true});}
-   if(b.op==='personalPrepare')return json({mode:state.mode,memory:state.memory.slice(0,premium?10:3),turns:t.turns.slice(-4),revision:t.revision||0});
+   if(b.op==='personalPrepare'){if(state.sharingVersion!==1)return err('Enable personal AI sharing in ASTER settings first.',403);return json({mode:state.mode,memory:state.memory.slice(0,premium?10:3),turns:t.turns.slice(-4),revision:t.revision||0});}
    if(b.op==='personalSave'){
+    if(state.sharingVersion!==1)return err('AI sharing permission was withdrawn. Reply not saved.',403);
     if(d.revision!==(t.revision||0))return err('Conversation changed on another device. Reload it before continuing.',409);
     if(typeof d.question!=='string'||typeof d.answer!=='string'||!d.question.trim()||!d.answer.trim())return err('Invalid conversation turn.');
     if(!t.turns.length)t.title=d.question.trim().slice(0,64);
@@ -363,7 +365,7 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,html,
   const saved=await store({...common,op:'postAI',data:{group:d.group,text:answer.text,question,mode}});if(!saved.ok)return saved;return json({ok:true,remaining:answer.remaining});
  }
  if(op==='groupQR'){const r=await store({...common,op:'read'});if(!r.ok)return r;const g=(await r.json()).group;if(!g.owner||!hex(g.invite))return err('Group owner only.',403);const url=u.origin+'/social?view=groups#join='+g.invite;const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount();return json({size:n,rows:Array.from({length:n},(_,y)=>Array.from({length:n},(_,x)=>qr.isDark(y,x)?'1':'0').join(''))});}
- const allowed=['personalState','personalSettings','personalCreate','personalRead','personalDelete','personalForget','feedList','feedCreate','feedDelete','feedReact','feedComment','feedCommentDelete','feedReport','feedModerate','profileSave','profileView','profileFollow','profileReport','profileModerate','knowledgeSearch','knowledgeStats','knowledgeReview','knowledgeApprove','knowledgeDelete','findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
+ const allowed=['personalState','personalSettings','personalConsent','personalCreate','personalRead','personalDelete','personalForget','feedList','feedCreate','feedDelete','feedReact','feedComment','feedCommentDelete','feedReport','feedModerate','profileSave','profileView','profileFollow','profileReport','profileModerate','knowledgeSearch','knowledgeStats','knowledgeReview','knowledgeApprove','knowledgeDelete','findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
  if(!allowed.includes(op))return err('Unknown action.',404);
  return store({...common,op});
 }
