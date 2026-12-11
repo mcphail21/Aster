@@ -245,7 +245,12 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,html,
    if(!start.ok)return start;
    if((await start.json()).send){
     const url=u.origin+'/social#emailAccess='+raw;
-    try{const sent=await sourceFetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},body:JSON.stringify({from:authMode==='test'?'ASTER <onboarding@resend.dev>':env.AUTH_FROM_EMAIL,to:[email],subject:'Your ASTER sign-in link',text:'Use this one-time link within 15 minutes to access ASTER. Do not forward it. If you did not request this, ignore it.\n\n'+url}),redirect:'error',signal:AbortSignal.timeout(10000)});if(!sent.ok)return err('Email delivery unavailable. Try again later.',503);}catch{return err('Email delivery unavailable. Try again later.',503);}
+    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
+    try{
+     const sent=await sourceFetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY.trim(),'Content-Type':'application/json'},body:JSON.stringify({from:authMode==='test'?'ASTER <onboarding@resend.dev>':env.AUTH_FROM_EMAIL,to:[email],subject:'Your ASTER sign-in link',text:'Use this one-time link within 15 minutes to access ASTER. Do not forward it. If you did not request this, ignore it.\n\n'+url}),redirect:'manual',signal:controller.signal});
+     if(!sent.ok){const status=sent.status;console.warn('ASTER email provider rejected request',status);return err(authMode==='test'?'Email test failed (Resend HTTP '+status+'). Check API key permissions and the Resend logs.':'Email delivery unavailable. Try again later.',503);}
+    }catch{console.warn('ASTER email transport failed');return err(authMode==='test'?'Email test failed before a provider response. Check Worker connectivity and retry.':'Email delivery unavailable. Try again later.',503);}finally{clearTimeout(timer);}
+
    }
    return json({ok:true,message:'If the email and account details are eligible, a one-time link will arrive shortly.'});
   }
