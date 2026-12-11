@@ -38,7 +38,7 @@ eq((await call('me',{},a)).status,200);
  for(const id of ['friendShowQR','friendQRCanvas','friendScan','friendShare','friendLinkForm','friendConnectStatus'])eq(html.includes('id="'+id+'"'),true);
 eq((await call('me',{},b)).body.referred,true);
 const ownerPlan=(await call('me',{},a)).body;eq(ownerPlan.plan,'premium');eq(ownerPlan.subscriptionStatus,'complimentary_preview');eq(ownerPlan.dailyLimit,16);eq(ownerPlan.monthlyPricePence,1000);eq(ownerPlan.billingEnabled,false);
-const freePlan=(await call('me',{plan:'premium',entitlement:{plan:'premium',dailyLimit:999}},b)).body;eq(freePlan.plan,'free');eq(freePlan.dailyLimit,8);eq(freePlan.billingEnabled,false);eq(ownerPlan.membershipStyle,'preview');eq(freePlan.membershipStyle,'free');
+const freePlan=(await call('me',{plan:'premium',entitlement:{plan:'premium',dailyLimit:999}},b)).body;eq(freePlan.plan,'free');eq(freePlan.dailyLimit,8);eq(freePlan.billingEnabled,false);eq(ownerPlan.membershipStyle,'preview');eq(freePlan.membershipStyle,'free');eq(ownerPlan.founder,true);eq(freePlan.founder,false);eq((await call('me',{founder:true,membershipStyle:'founder'},b)).body.founder,false);
 eq((await call('upgrade',{plan:'premium'},b)).status,404);
 env.PREMIUM_BETA_USERS='["friend"]';eq((await call('me',{},b)).body.plan,'premium');delete env.PREMIUM_BETA_USERS;eq((await call('me',{},b)).body.plan,'free');
 
@@ -46,7 +46,7 @@ eq((await call('profile',{name:'Michael'},a)).status,200);
 eq((await call('profileView',{username:'owner'},b)).status,404);
 eq((await call('profileSave',{name:'Michael',bio:'Hello ASTER',links:[{platform:'Instagram',url:'https://instagram.com/example'}],visible:true},a)).status,200);
 const visibleProfile=(await call('profileView',{username:'owner'},b)).body.profile;
-eq(visibleProfile.bio,'Hello ASTER');eq(visibleProfile.links[0].url,'https://instagram.com/example');eq(visibleProfile.own,false);eq(visibleProfile.membershipStyle,'preview');
+eq(visibleProfile.bio,'Hello ASTER');eq(visibleProfile.links[0].url,'https://instagram.com/example');eq(visibleProfile.own,false);eq(visibleProfile.membershipStyle,'preview');eq(visibleProfile.founder,true);
 {
  const membershipStore=instance('aster-openai-budget-v1').map,record={accountId:'owner',verified:true,status:'active',tier:'max',subscriptionId:'sub_fixture_radiance',periodStart:now-1000,periodEnd:now+86400000};
  membershipStore.set('membership:verified:owner',record);
