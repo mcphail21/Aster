@@ -104,6 +104,16 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   assert.deepEqual(errors,[]);
   await a.unroute('**/social/document-assets/**');
   await load(a,'home');await fits(a,'home');
+  await click(a,'#homeProfileMenu');await a.locator('#profileDrawer').waitFor({state:'visible'});
+  await click(a,'[data-drawer="membership"]');await a.locator('#membershipDetails[open]').waitFor({state:'visible'});
+  await fits(a,'membership comparison');
+  assert.equal(await a.locator('#membershipDetails .plan-card').count(),4);
+  assert.equal(await a.locator('#membershipDetails .plan-example').count(),4);
+  await contains(a,'#membershipDetails','What does better AI mean for you?');
+  await contains(a,'#membershipDetails','£9.99');await contains(a,'#membershipDetails','£19.99');await contains(a,'#membershipDetails','£39.99');
+  await contains(a,'#membershipDetails','All social features remain free.');
+  await contains(a,'#membershipDetails','not services currently on sale');
+  await click(a,'[data-tab="home"]');
   await click(a,'[data-tab="feed"]');await fits(a,'feed');
   await click(a,'#composePost');await a.locator('#postText').fill('Browser smoke post');
   await click(a,'#publishPost');await contains(a,'#feedPosts','Browser smoke post');
