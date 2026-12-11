@@ -17,8 +17,33 @@ export function routeQuestion(text,mode='auto'){
 }
 export function plannerIntent(text){const q=text.trim().replace(/[?!.\s]+$/g,'');const m=q.match(/^(?:what(?:'s| is| have i got| do i have| am i doing| have i planned)|show me|show|list|check|tell me|tell me about|do i have (?:anything|any plans|any events))\s+(?:my\s+|on\s+|planned\s+|in my planner\s+)*(?:(?:upcoming\s+)?(?:schedule|calendar|planner|plans|events|tasks|appointments)(?:\s+(?:for|on|this))?\s*)?(today|tomorrow|this week|next 7 days|upcoming)?$/i);if(!m)return null;return /tomorrow/i.test(q)?'tomorrow':/today/i.test(q)?'today':'upcoming';}
 // Conservative draft-only intent; keep the user's wording and never invent a time.
-export function plannerDraft(text){const q=clean(text,2000).replace(/[.!]+$/g,'');if(!q||q.length>220||/[?\r\n]/.test(q))return null;const explicit=q.match(/^(?:remind me to|add (?:a )?task to|put (?:a )?reminder in my planner to)\s+(.+)$/i);const stated=q.match(/^(?:i have to|i need to|i must)\s+((?:phone|call|ring|email|contact|send|pay|book|collect|pick up|visit|attend|take|buy|cancel|renew|submit|finish|complete|check)\b.+\b(?:today|tomorrow|monday|tuesday|wednesday|thursday|friday|saturday|sunday))$/i);const title=(explicit?.[1]||stated?.[1]||'').trim();return title&&title.length<=200?{title}:null;}
+export function plannerDraft(text){const q=clean(text,2000).replace(/[.!]+$/g,'');if(!q||q.length>220||/[?\r\n]/.test(q))return null;const explicit=q.match(/^(?:remind me to|add (?:a )?task to|put (?:a )?reminder in my planner to)\s+(.+)$/i);const stated=q.match(/^(?:i have to|i need to|i must)\s+((?:phone|call|ring|email|contact|send|pay|book|collect|pick up|visit|attend|take|buy|cancel|renew|submit|finish|complete|check)\b.+\b(?:today|tomorrow|(?:next\s+)?(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)|in\s+(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:days?|weeks?))(?:\s+(?:morning|afternoon|evening|night))?)$/i);const title=(explicit?.[1]||stated?.[1]||'').trim();return title&&title.length<=200?{title}:null;}
 export function safeZone(value){try{if(typeof value!=='string'||value.length>80)return 'UTC';new Intl.DateTimeFormat('en-GB',{timeZone:value}).format();return value;}catch{return 'UTC';}}
+// V30.3 Temporal Intelligence: server time, IANA zones and civil-calendar arithmetic.
+const WEEKDAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const NUMBER_WORDS=['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+function civilDay(now,zone){const parts=new Intl.DateTimeFormat('en-GB',{timeZone:safeZone(zone),year:'numeric',month:'numeric',day:'numeric'}).formatToParts(now);const get=k=>Number(parts.find(p=>p.type===k).value);return new Date(Date.UTC(get('year'),get('month')-1,get('day'),12));}
+const isoDay=d=>d.toISOString().slice(0,10);
+const fullDate=(now,zone)=>new Intl.DateTimeFormat('en-GB',{timeZone:safeZone(zone),weekday:'long',day:'numeric',month:'long',year:'numeric'}).format(now);
+export function temporalContext(now=Date.now(),zone='UTC'){zone=safeZone(zone);const time=new Intl.DateTimeFormat('en-GB',{timeZone:zone,hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZoneName:'short'}).format(now);return {utc:new Date(now).toISOString(),zone,date:fullDate(now,zone),time};}
+export function relativeDate(value,now=Date.now(),zone='UTC'){
+ const q=String(value||'').trim().toLowerCase().replace(/[.!?]+$/g,'');const d=civilDay(now,zone);
+ const relative=q.match(/\b(today|tomorrow|yesterday|(?:next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|in\s+(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:days?|weeks?))(?:\s+(?:morning|afternoon|evening|night))?$/);
+ if(!relative)return null;
+ const phrase=relative[1];let offset=0;
+ if(phrase==='tomorrow')offset=1;else if(phrase==='yesterday')offset=-1;else if(phrase.startsWith('in ')){const [,n,unit]=phrase.match(/^in\s+(\w+)\s+(days?|weeks?)$/);const count=/^\d+$/.test(n)?Number(n):NUMBER_WORDS.indexOf(n);offset=count*(unit.startsWith('week')?7:1);if(count<1||offset>366)return null;}
+ else if(phrase.startsWith('next ')){const target=WEEKDAYS.indexOf(phrase.slice(5));const weekday=(d.getUTCDay()+6)%7;offset=7-weekday+(target+6)%7;}
+ else if(phrase!=='today')offset=(WEEKDAYS.indexOf(phrase)-d.getUTCDay()+7)%7;
+ d.setUTCDate(d.getUTCDate()+offset);return isoDay(d);
+}
+export function temporalAnswer(text,now=Date.now(),zone='UTC'){
+ const q=String(text||'').trim().toLowerCase().replace(/[?!.]+$/g,'').replace(/[’]/g,"'").replace(/\s+/g,' ');const c=temporalContext(now,zone);
+ if(/^(?:what time is it(?: now)?|what(?:'s| is) the (?:current )?time(?: now)?|tell me the time|current time|time now)$/.test(q))return 'It is '+c.time+' on '+c.date+' ('+c.zone+').';
+ if(/^(?:what (?:day|date) is it(?: today| now)?|what(?:'s| is) (?:today's date|the (?:current )?date(?: today)?|the day today)|what day (?:are we on|is today)|what(?:'s| is) the (?:current )?time and date|what(?:'s| is) the (?:current )?date and time|what time and date is it|today's date|current date)$/.test(q))return 'Today is '+c.date+'. The time is '+c.time+' ('+c.zone+').';
+ const m=q.match(/^what (?:day|date) (?:is|will be|will it be) (.+)$/);if(!m)return null;
+ if(!/^(?:today|tomorrow|yesterday|(?:next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|in\s+(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:days?|weeks?))$/.test(m[1]))return null;
+ const date=relativeDate(m[1],now,zone);return date?fullDate(Date.parse(date+'T12:00:00Z'),'UTC')+(m[1].startsWith('next ')?' (using the next Monday–Sunday calendar week).':'.'):null;
+}
 const dayKey=(t,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(t);
 const dateLabel=(t,zone)=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t);
 async function schedule(tx,p,active,privateOnly=false){
@@ -50,7 +75,8 @@ export async function intelligenceStore(tx,b,p,now){
   const query=clean(d.text,2000),period=plannerIntent(query),zone=safeZone(d.zone);
   const result={memoryAllowed:state.memory,notes:state.memory?retrieveMemory(state.notes,query):[],planner:null,localAnswer:null};
   // Drafting does not read the Planner or send data to a provider, even if context was requested.
-  const draft=plannerDraft(query);if(draft){result.taskDraft=draft;result.localAnswer='I can add this to your Planner: '+draft.title+'. Review the task and choose a due date or time if needed. Nothing has been saved yet.';return json(result);}
+  const clockAnswer=temporalAnswer(query,now,zone);if(clockAnswer){result.localAnswer=clockAnswer;result.localTemporal=true;return json(result);}
+  const draft=plannerDraft(query);if(draft){const date=relativeDate(draft.title,now,zone);result.taskDraft={...draft,date};result.localAnswer='I can add this to your Planner: '+draft.title+'. '+(date?'Suggested date: '+fullDate(Date.parse(date+'T12:00:00Z'),'UTC')+'. ':'')+'Review the date and choose a time if needed. Nothing has been saved yet.';return json(result);}
   if(d.plannerContext===true&&!state.planner)return err('Enable Planner access in AI settings first.',403);
   if(period&&!state.planner){result.localAnswer='Enable Planner access in Personal AI settings to answer questions about your actual schedule. No Planner data was read.';return json(result);}
   if(state.planner&&(period||d.plannerContext===true)){const data=range(await schedule(tx,p,active),period||'upcoming',now,zone);if(period)result.localAnswer=plannerAnswer(data,period,zone);else{const privateData=range(await schedule(tx,p,active,true),'upcoming',now,zone);result.planner={events:privateData.events.slice(0,8),tasks:privateData.tasks.slice(0,8),undated:privateData.undated.slice(0,5),zone,window:'next seven days; personal events only, no shared event details'};}}
