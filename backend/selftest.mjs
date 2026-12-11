@@ -47,5 +47,8 @@ data=undefined;const minuteWorker=makeWorker(async()=>replyMock('OK'));for(let i
 const minuteLimit=await minuteWorker.fetch(mk(),env);ck(minuteLimit.status===429);ck((await minuteLimit.json()).reason==='minute');
 data={day:new Date(day).toISOString().slice(0,10),total:40,users:{}};const sharedLimit=await minuteWorker.fetch(mk(),env);ck(sharedLimit.status===429);ck((await sharedLimit.json()).reason==='shared');
 ck(reserve(undefined,'tester',day,'free',true).ok===false);
+// Transport error recovery uses the original logical request allowance.
+data=undefined;let transportAttempts=0;const transportWorker=makeWorker(async()=>{if(++transportAttempts===1)throw Error('Provider disconnected');return replyMock('Recovered after connection failure');});
+const transport=await transportWorker.fetch(mk(),env);ck(transport.status===200);ck((await transport.json()).retried===true);ck(transportAttempts===2&&data.total===2&&data.users.tester.n===1);
 Date.now=originalNow;
 console.log('Backend checks passed: '+n);
