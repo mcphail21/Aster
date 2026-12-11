@@ -5,6 +5,13 @@ import {publicResearch,knowledgeStore} from './knowledge.mjs';
 const DAY=86400000, TTL=30*DAY, COOKIE='__Host-aster_session';
 const modes=['Neutral','Banter','Thoughtful','Intellectual','Debate','Professional'];
 const AUTH_TTL=15*60*1000, AUTH_CAP=50, AUTH_SEND_DAILY=30, AUTH_ATTEMPTS_DAILY=100;
+// The authenticated owner has complimentary preview access. Optional operator configuration
+// adds approved testers. No request body or client-side value can change an entitlement.
+export function planFor(env,id){
+ let premium=id==='owner';
+ try{const ids=JSON.parse(env.PREMIUM_BETA_USERS||'[]');if(Array.isArray(ids)&&ids.length<=50&&ids.every(validId)&&ids.includes(id))premium=true;}catch{}
+ return {plan:premium?'premium':'free',subscriptionStatus:premium?'complimentary_preview':'none',dailyLimit:premium?16:8,monthlyPricePence:1000,currency:'GBP',billingEnabled:false};
+}
 const emailMode=env=>{if(typeof env.RESEND_API_KEY!=='string'||!env.RESEND_API_KEY)return 'off';if(env.AUTH_TEST_EMAIL!==undefined&&env.AUTH_TEST_EMAIL!=='')return emailAddress(env.AUTH_TEST_EMAIL)?'test':'off';return env.PUBLIC_REGISTRATION_ENABLED==='true'&&typeof env.AUTH_FROM_EMAIL==='string'&&!!env.AUTH_FROM_EMAIL?'public':'off';};
 const emailAddress=x=>typeof x==='string'&&x.length<=254&&/^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(x.trim())?x.trim().toLowerCase():'';
 const newUsername=x=>typeof x==='string'&&/^[a-z][a-z0-9_]{2,23}$/.test(x)?x:'';
@@ -98,7 +105,7 @@ export async function socialStore(storage,request){
   if(b.op.startsWith('feed'))return feedStore(tx,b,p,now);
   if(b.op.startsWith('knowledge'))return knowledgeStore(tx,b,id,now);
   if(b.op==='logout'){await del('s:'+b.hash);p.sessions=p.sessions.filter(h=>h!==b.hash);await put('p:'+id,p);return json({ok:true});}
-  if(b.op==='me')return json({username:id,name:p.name,referral:p.referral,referred:!!p.referredBy,plan:'free',blocked:p.blocked||[],moderator:id==='owner'});
+  if(b.op==='me')return json({username:id,name:p.name,referral:p.referral,referred:!!p.referredBy,...(b.entitlement||planFor({},id)),blocked:p.blocked||[],moderator:id==='owner'});
   if(b.op==='profile'){const name=clean(d.name,40);if(!name)return err('Enter a display name.');p.name=name;await put('p:'+id,p);return json({ok:true});}
   const contact=async x=>validId(x)&&x!==id&&b.active?.includes(x)?await get('p:'+x):null;
   const related=(a,c)=>!(a.blocked||[]).includes(c.id)&&!(c.blocked||[]).includes(a.id);
@@ -282,7 +289,7 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,html,
  if(emailSession){if(authMode==='off'||!registered.includes(session.id)||reserved(session.id,codes.map(x=>x[0])))return err('Sign in again.',401);}
  else if(!invite||await digest(invite)!==session.stamp)return err('Sign in again.',401);
  const active=[...new Set([...codes.map(x=>x[0]),...(authMode!=='off'?registered:[])])];
- const common={id:session.id,hash,stamp:session.stamp,data:d,random:random(),invite:random(),active};
+ const common={id:session.id,hash,stamp:session.stamp,data:d,random:random(),invite:random(),active,entitlement:planFor(env,session.id)};
  const op=d.op;
  if(op==='logout'){const r=await store({...common,op});if(!r.ok)return r;return json({ok:true},200,{'Set-Cookie':cookie('',0)});}
  if(op==='knowledgeResearch'){
