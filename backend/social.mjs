@@ -369,7 +369,7 @@ export async function socialStore(storage,request){
   return err('Unknown action.',404);
  });
 }
-export async function handleSocial(req,env,{codes,identity,ai,registeredAI,streamAI,html,sourceFetch=fetch,membershipFor=async()=>({available:false})}){
+export async function handleSocial(req,env,{codes,identity,ai,registeredAI,streamAI,html,sourceFetch=fetch,membershipFor=async()=>({available:false}),publicMemberships=async()=>[]}){
  const u=new URL(req.url),path=u.pathname;
  if(path==='/social'&&req.method==='GET')return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
  if(path!=='/social/api'||req.method!=='POST')return err('Not found.',404);
@@ -513,6 +513,14 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,strea
  if(op==='groupQR'){const r=await store({...common,op:'read'});if(!r.ok)return r;const g=(await r.json()).group;if(!g.owner||!hex(g.invite))return err('Group owner only.',403);const url=u.origin+'/social?view=groups#join='+g.invite;const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount();return json({size:n,rows:Array.from({length:n},(_,y)=>Array.from({length:n},(_,x)=>qr.isDark(y,x)?'1':'0').join(''))});}
  const allowed=['intelligenceState','intelligenceProactive','intelligenceSettings','intelligenceRemember','intelligenceMemoryReview','intelligenceForget','intelligencePlanner','intelligenceTask','syncList','syncCreate','syncCheck','syncVote','syncWithdraw','syncClose','pagePreferences','pageDetails','pageRole','pageBan','pagePin','pageReviews','pageReview','pageReviewDelete','pageReviewReport','pageReviewModerate','pageVerification','pageVerificationQueue','pageVerify','pageList','pageCreate','pageView','pageFollow','pageAlerts','pageSettings','pageReport','pageDelete','pageModerate','eventList','eventCreate','eventRespond','eventUpdate','eventCancel','eventDelete','accountExport','plannerList','plannerAdd','plannerUpdate','plannerDelete','operatorStats','operatorRemoveReported','dmList','dmRead','dmSend','dmReport','notifications','notificationsRead','personalState','personalSettings','personalConsent','personalCreate','personalRead','personalDelete','personalForget','feedList','feedGet','feedSave','feedReportedPhoto','feedCreate','feedDelete','feedReact','feedComment','feedCommentDelete','feedReport','feedModerate','profileVisibility','profileSave','profileView','profileFollow','profileReport','profileModerate','knowledgeSearch','knowledgeStats','knowledgeReview','knowledgeApprove','knowledgeDelete','findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','groupAIConsent','groupMemoryAdd','groupMemoryDelete','groupAvatar','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
  if(!allowed.includes(op))return err('Unknown action.',404);
- if(op==='me'){const result=await store({...common,op});if(!result.ok)return result;return json({...await result.json(),paidFallbackAvailable:!!paidConfig(env,session.id,true),advancedAI:await membershipFor(session.id)});}
+ const displayMembership=(id,tier)=>['premium','pro','max'].includes(tier)?tier:planFor(env,id).plan==='premium'?'preview':'free';
+ if(op==='me'){const result=await store({...common,op});if(!result.ok)return result;const advancedAI=await membershipFor(session.id);return json({...await result.json(),paidFallbackAvailable:!!paidConfig(env,session.id,true),advancedAI,membershipStyle:displayMembership(session.id,advancedAI.tier)});}
+ if(['profileView','profileFollow','feedList','feedGet','feedCreate','feedReact','feedComment','dmList'].includes(op)){
+  const result=await store({...common,op});if(!result.ok)return result;const data=await result.json(),targets=[];
+  if(data.profile)targets.push([data.profile,data.profile.username]);if(data.post)targets.push([data.post,data.post.author]);for(const post of data.posts||[])targets.push([post,post.author]);for(const thread of data.threads||[])targets.push([thread,thread.username]);
+  const ids=[...new Set(targets.map(x=>x[1]).filter(validId))].slice(0,24);let tiers=new Map();if(ids.length)try{tiers=new Map(await publicMemberships(ids));}catch{}
+  for(const [target,id] of targets)if(validId(id))target.membershipStyle=displayMembership(id,tiers.get(id));
+  return json(data,result.status);
+ }
  return store({...common,op});
 }
