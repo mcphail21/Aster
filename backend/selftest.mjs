@@ -29,5 +29,14 @@ const paidPreview={...env,PREMIUM_BETA_USERS:'["tester"]'};
 const premiumInfo=await (await worker.fetch(mk({consent:true},code,'/v1/session'),paidPreview)).json();ck(premiumInfo.plan==='premium'&&premiumInfo.daily_limit===16&&premiumInfo.model==='openrouter/free');
 ck((await worker.fetch(mk({...body,plan:'premium'}),env)).status===400);
 ck(validate(body).model==='openrouter/free');
+// Empty answers should recover once, never escape the free router or quota.
+const replyMock=(content,finish='stop',extra={})=>new Response(JSON.stringify({model:'mock/free',choices:[{message:{content,...extra},finish_reason:finish}]}));
+data=undefined;let attempts=[];
+const recoveredWorker=makeWorker(async(url,opts)=>{attempts.push(JSON.parse(opts.body));return attempts.length===1?replyMock(null,'length',{reasoning:'internal only'}):replyMock('Recovered answer');});
+const recovered=await recoveredWorker.fetch(mk({...body,max_tokens:700}),env);ck(recovered.status===200);const recoveredBody=await recovered.json();ck(recoveredBody.text==='Recovered answer'&&recoveredBody.retried===true);ck(attempts.length===2&&attempts.every(x=>x.model==='openrouter/free'));ck(attempts[0].max_tokens===700&&attempts[1].max_tokens===1800);ck(data.total===2);ck(!JSON.stringify(recoveredBody).includes('internal only'));
+data=undefined;let blanks=0;const blankWorker=makeWorker(async()=>{blanks++;return replyMock('   ');});ck((await blankWorker.fetch(mk(),env)).status===502&&blanks===2&&data.total===2);
+data=undefined;let refusals=0;const refusalWorker=makeWorker(async()=>{refusals++;return replyMock(null,'content_filter');});ck((await refusalWorker.fetch(mk(),env)).status===422&&refusals===1&&data.total===1);
+data=undefined;let limited=0;const limitedWorker=makeWorker(async()=>{limited++;return new Response('{}',{status:429});});ck((await limitedWorker.fetch(mk(),env)).status===429&&limited===1&&data.total===1);
+data={day:new Date(day).toISOString().slice(0,10),total:39,users:{}};blanks=0;ck((await blankWorker.fetch(mk(),env)).status===429&&blanks===1&&data.total===40);
 Date.now=originalNow;
 console.log('Backend checks passed: '+n);
