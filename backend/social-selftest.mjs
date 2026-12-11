@@ -612,7 +612,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V27\.1 · REFINEMENT/);
+assert.match(html,/V27\.2 · REFINEMENT/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -768,4 +768,23 @@ composerNode('postText').value='My draft';composerTest({visible:false,suspended:
 composerTest({visible:true,suspended:false},false);eq(composerNode('publishPost').disabled,false);eq(composerNode('postVisibilityGate').hidden,true);eq(composerNode('postText').value,'My draft');
 composerTest({visible:true,suspended:true},false);eq(composerNode('publishPost').disabled,true);eq(composerNode('enablePostVisibility').hidden,true);
 composerNode('postText').value='';composerTest({visible:true,suspended:false},false);eq(composerNode('publishPost').disabled,true);composerNode('postPhoto').files=[{}];composerTest({visible:true,suspended:false},false);eq(composerNode('publishPost').disabled,false);composerTest({visible:true,suspended:false},true);eq(composerNode('publishPost').disabled,true);
+// V27.2: common actions remain accessible, secondary actions move into disclosures.
+assert.match(html,/<details id="feedOptions"/);
+assert.match(html,/<details id="aiOptions"/);
+assert.match(html,/id="aiWelcome"/);
+assert.match(html,/id="personalHistoryButton" aria-label="Conversation history"/);
+assert.match(html,/id="newPersonal" aria-label="New chat"/);
+assert.match(html,/id="dmFindFriends" type="button">＋ New conversation/);
+assert.match(html,/Membership &amp; Premium/);
+assert.match(html,/Operator dashboard/);
+assert.match(rendered,/menu\.append\(trigger,tools\);author\.append\(menu\)/);
+assert.match(rendered,/commentMenu\.append\(commentSummary\)/);
+assert.match(rendered,/\$\("feedOptions"\)\.open=true;\$\("pageDirectory"\)\.open=true/);
+assert.match(rendered,/actions\.append\(edit\)/);
+assert.match(html,/id="groupViewToggle"/);
+assert.match(html,/class="thinking-planet"/);
+const feedOptionsStart=html.indexOf('<details id="feedOptions"'),feedPostsStart=html.indexOf('<div id="feedPosts">');
+eq(feedOptionsStart<feedPostsStart,true);
+eq(html.indexOf('id="composePost"')<feedOptionsStart,true);
+eq(html.indexOf('id="feedSearchForm"')>feedOptionsStart,true);
 Date.now=clock;console.log('Social beta checks passed: '+n);
