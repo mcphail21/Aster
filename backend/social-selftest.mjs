@@ -916,8 +916,7 @@ eq(html.includes('Your AI partner for ideas, answers and deeper discovery.'),fal
 // V30: foreground feedback, no silent busy presses, background polls do not block controls or apply stale results.
 const actionSource=rendered.slice(rendered.indexOf('let actionVersion=0;'),rendered.indexOf('function button(text,fn)'));
 const workNode={hidden:true},notices=[],pollDoc={hidden:false};
-const actions=new Function('
-,'notice','document','let me={username:"owner"},epoch=0,busy=false;'+actionSource+';return {task,poll,advance:()=>epoch++,busy:()=>busy};')(()=>workNode,t=>notices.push(t),pollDoc);
+const actions=new Function('$','notice','document','let me={username:"owner"},epoch=0,busy=false;'+actionSource+';return {task,poll,advance:()=>epoch++,busy:()=>busy};')(()=>workNode,t=>notices.push(t),pollDoc);
 let releaseAction,releasePoll,applied=false,secondRan=false;
 const first=actions.task(()=>new Promise(r=>releaseAction=r));
 eq(workNode.hidden,false);eq(actions.busy(),true);
