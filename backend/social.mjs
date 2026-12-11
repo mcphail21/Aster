@@ -154,13 +154,13 @@ export async function socialStore(storage,request){
    if(!Array.isArray(t.turns))return err('Conversation unavailable.',409);
    if(b.op==='personalRead')return json({thread:t});
    if(b.op==='personalDelete'){state.threads=state.threads.filter(x=>x.id!==t.id);await del(threadKey);await put(key,state);return json({ok:true});}
-   if(b.op==='personalPrepare'){if(state.sharingVersion!==1)return err('Enable personal AI sharing in ASTER settings first.',403);return json({mode:state.mode,memory:state.memory.slice(0,premium?10:3),turns:t.turns.slice(-4),revision:t.revision||0});}
+   if(b.op==='personalPrepare'){if(state.sharingVersion!==1)return err('Enable personal AI sharing in ASTER settings first.',403);return json({mode:state.mode,memory:state.memory.slice(0,premium?10:3),turns:t.turns.slice(-4).filter(t=>!t.plannerPrivate),revision:t.revision||0});}
    if(b.op==='personalSave'){
     if(state.sharingVersion!==1)return err('AI sharing permission was withdrawn. Reply not saved.',403);
     if(d.revision!==(t.revision||0))return err('Conversation changed on another device. Reload it before continuing.',409);
     if(typeof d.question!=='string'||typeof d.answer!=='string'||!d.question.trim()||!d.answer.trim())return err('Invalid conversation turn.');
     if(!t.turns.length)t.title=d.question.trim().slice(0,64);
-    t.turns.push({question:d.question.slice(0,2000),answer:d.answer.slice(0,4000),at:now});
+    t.turns.push({question:d.question.slice(0,2000),answer:d.answer.slice(0,4000),at:now,...(d.plannerPrivate===true?{plannerPrivate:true}:{})});
     t.turns=t.turns.slice(-turnLimit);t.updated=now;t.revision=(t.revision||0)+1;
     while(t.turns.length>1&&new TextEncoder().encode(JSON.stringify(t)).length>96000)t.turns.shift();
     state.threads=state.threads.map(x=>x.id===t.id?{id:t.id,title:t.title,updated:t.updated,count:t.turns.length}:x).sort((a,b)=>b.updated-a.updated);await put(threadKey,t);await put(key,state);return json({thread:t});
@@ -470,13 +470,13 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,strea
     start(controller){const emit=event=>{if(!disconnected)controller.enqueue(encoder.encode(JSON.stringify(event)+'\n'));};
      (async()=>{try{let answer,emitted=false;
       if(direct){answer={text:direct,platformInfo:true};}else{
-       const r=await streamAI(session.id,body,delta=>{emitted=true;emit({type:'delta',text:delta});},cancel.signal);
+       const r=await streamAI(session.id,body,delta=>{emitted=true;emit({type:'delta',text:delta});},cancel.signal,route.route);
        if(!r.ok){const e=await r.json();emit({type:'error',error:e.error||'AI request failed.'});return;}
        answer=await r.json();
       }
       if(disconnected)return;
       if(!emitted)emit({type:'delta',text:answer.text.slice(0,4000)});
-      const saved=await store({...common,op:'personalSave',data:{thread:d.thread,revision:personal.revision,question,answer:answer.text}});
+      const saved=await store({...common,op:'personalSave',data:{thread:d.thread,revision:personal.revision,question,answer:answer.text,plannerPrivate:localPlanner||!!intelligence?.planner}});
       if(!saved.ok){const e=await saved.json();emit({type:'error',error:e.error||'Could not save reply.'});return;}
       emit({type:'done',text:answer.text.slice(0,4000),remaining:answer.remaining,platformInfo:!!answer.platformInfo,localPlanner,route:localPlanner?'local-planner':direct?'local-platform':route.route,model:answer.model||null,references,thread:(await saved.json()).thread});
      }catch{emit({type:'error',error:'AI reply interrupted. Your question is preserved.'});}
@@ -487,8 +487,8 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,strea
    return new Response(output,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
   }
   let answer;
-  if(direct){answer={text:direct,platformInfo:true};}else{const r=emailSession?await registeredAI(session.id,body):await ai(invite,body);if(!r.ok)return r;answer=await r.json();}
-  if(op==='personalAI'){if(!personal)return json({text:answer.text,remaining:answer.remaining,platformInfo:!!answer.platformInfo,references});const saved=await store({...common,op:'personalSave',data:{thread:d.thread,revision:personal.revision,question,answer:answer.text}});if(!saved.ok)return saved;return json({text:answer.text,remaining:answer.remaining,platformInfo:!!answer.platformInfo,localPlanner,route:localPlanner?'local-planner':direct?'local-platform':route.route,model:answer.model||null,references,thread:(await saved.json()).thread});}
+  if(direct){answer={text:direct,platformInfo:true};}else{const r=op==='personalAI'?await registeredAI(session.id,body,route.route):emailSession?await registeredAI(session.id,body):await ai(invite,body);if(!r.ok)return r;answer=await r.json();}
+  if(op==='personalAI'){if(!personal)return json({text:answer.text,remaining:answer.remaining,platformInfo:!!answer.platformInfo,references});const saved=await store({...common,op:'personalSave',data:{thread:d.thread,revision:personal.revision,question,answer:answer.text,plannerPrivate:localPlanner||!!intelligence?.planner}});if(!saved.ok)return saved;return json({text:answer.text,remaining:answer.remaining,platformInfo:!!answer.platformInfo,localPlanner,route:localPlanner?'local-planner':direct?'local-platform':route.route,model:answer.model||null,references,thread:(await saved.json()).thread});}
   const saved=await store({...common,op:'postAI',data:{group:d.group,text:answer.text,question,mode,contextual:!!groupAI?.contextual,epoch:groupAI?.epoch,revision:groupAI?.revision}});if(!saved.ok)return saved;return json({ok:true,remaining:answer.remaining,messageId:common.invite});
  }
  if(op==='groupQR'){const r=await store({...common,op:'read'});if(!r.ok)return r;const g=(await r.json()).group;if(!g.owner||!hex(g.invite))return err('Group owner only.',403);const url=u.origin+'/social?view=groups#join='+g.invite;const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount();return json({size:n,rows:Array.from({length:n},(_,y)=>Array.from({length:n},(_,x)=>qr.isDark(y,x)?'1':'0').join(''))});}
