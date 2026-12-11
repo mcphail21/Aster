@@ -15,6 +15,7 @@ const sourceFetch=async url=>{sourceCalls++;if(url.hostname==='en.wikipedia.org'
 const worker=makeWorker(async(url,opts)=>{sent.push(JSON.parse(opts.body));return new Response(JSON.stringify({model:'mock/free',choices:[{message:{content:'A playful answer'},finish_reason:'stop'}]}));},sourceFetch);
 async function call(op,data={},cookie='',override=origin){const r=await worker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:override,'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({...data,op})}),env);return {status:r.status,body:await r.json(),cookie:r.headers.get('Set-Cookie')};}
 let n=0;const eq=(actual,expected)=>{assert.equal(actual,expected);n++;};
+const rootPage=await worker.fetch(new Request(origin+'/'),env);eq(rootPage.status,302);eq(rootPage.headers.get('Location'),origin+'/social');assert.match(html,/V18\.2 · ATLAS/);assert.match(html,/id="homePreview"/);assert.match(html,/id="personalForm" class="atlas-composer"/);assert.match(html,/id="reaction-agree"/);
 const page=await worker.fetch(new Request(origin+'/social'),env);eq(page.status,200);assert.match(page.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
 eq((await call('me')).status,401);
 eq((await call('login',{invite:codes.owner,adult:true,agree:true},'','https://evil.example')).status,403);
