@@ -1,3 +1,4 @@
+import {eventAccountData,eraseEventAccount,eraseSourceEvents} from './events.mjs';
 // V23 account-scoped privacy controls and personal planner. No secrets in exports.
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 const err=(error,status=400)=>json({error},status);
@@ -29,11 +30,12 @@ export async function accountStore(tx,b,p,now){
   for(const key of await get('feed:ids')||[]){const post=await get('post:'+key);if(!post)continue;if(post.author===id)posts.push({id:post.id,text:post.text,at:post.at,photo:await get('feed:photo:'+post.id)||''});for(const c of post.comments||[])if(c.author===id)comments.push({post:key,id:c.id,text:c.text,at:c.at});for(const r of post.reactions||[])if(r.user===id)reactions.push({post:key,spark:!!r.spark,relay:!!r.relay,vote:r.vote||''});}
   const groups=[];for(const gid of await get('groups')||[]){const g=await get('g:'+gid);if(!g)continue;const messages=g.messages.filter(m=>m.user===id);if(g.members.includes(id)||messages.length)groups.push({id:g.id,name:g.name,member:g.members.includes(id),messages,notes:(g.aiMemory||[]).filter(x=>x.author===id)});}
   const sentMessages=[];for(const [key,t] of await tx.list({prefix:'dm:'})){if(!key.split(':').slice(1).includes(id)||!Array.isArray(t.messages))continue;const peer=key.split(':').slice(1).find(x=>x!==id);for(const m of t.messages)if(m.from===id)sentMessages.push({peer,id:m.id,text:m.text,at:m.at});}
-  return json({format:'ASTER beta personal data export v1',exportedAt:new Date(now).toISOString(),profile,personalAI:{mode:state.mode,memory:state.memory,sharingAllowed:state.sharingVersion===1,threads},posts,comments,reactions,groups,sentMessages,savedPosts:await get('feed:saved:'+id)||[],notifications:await get('notifications:'+id)||[],planner:await get(plannerKey)||[],scope:'Current retained profile and authored content only. Excludes session credentials, other users’ messages, provider copies, backups and retained moderation records.'});
+  return json({format:'ASTER beta personal data export v1',exportedAt:new Date(now).toISOString(),profile,personalAI:{mode:state.mode,memory:state.memory,sharingAllowed:state.sharingVersion===1,threads},posts,comments,reactions,groups,sentMessages,savedPosts:await get('feed:saved:'+id)||[],notifications:await get('notifications:'+id)||[],planner:await get(plannerKey)||[],events:await eventAccountData(tx,id),scope:'Current retained profile and authored content only. Excludes session credentials, other users’ messages, provider copies, backups and retained moderation records.'});
  }
  if(b.op==='accountDelete'){
   if(id==='owner')return err('The beta operator account requires a separate operator transfer and closure process.',403);
   if(d.confirm!=='DELETE '+id)return err('Type DELETE followed by your username to confirm.');
+  await eraseEventAccount(tx,id);
   const state=await get(personalKey);for(const t of state?.threads||[])await del(personalKey+':'+t.id);
   for(const key of [personalKey,plannerKey,'feed:saved:'+id,'notifications:'+id,'feed:last:'+id,'comment:last:'+id,'dm:last:'+id])await del(key);
   for(const h of p.sessions||[])await del('s:'+h);if(p.referral)await del('r:'+p.referral);
@@ -64,6 +66,7 @@ export async function accountStore(tx,b,p,now){
    for(const gid of await get('groups')||[]){const key='g:'+gid,g=await get(key);if(!g||!g.messages.some(m=>m.id===r.message&&m.user===r.user))continue;g.messages=g.messages.filter(m=>m.id!==r.message);g.aiRevision=(g.aiRevision||0)+1;await put(key,g);removed=true;break;}
   }
   if(!removed)return err('Message already unavailable.',404);
+  await eraseSourceEvents(tx,r.message);
   const log=await get('moderation:log')||[];log.push({action:'removeReportedMessage',report:r.id,at:now});await put('moderation:log',log.slice(-100));return json({ok:true});
  }
  if(b.op==='operatorStats'){
