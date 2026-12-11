@@ -628,7 +628,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V30\.2\.1 · REFINEMENT/);
+assert.match(html,/V30\.2\.2 · REFINEMENT/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -882,7 +882,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V30.2.1 · REFINEMENT'),true);
+eq(html.includes('V30.2.2 · REFINEMENT'),true);
 }
 const quickAnswer=await italk('Tell me about my rugby project',{answerMode:'quick'});
 eq(quickAnswer.status,200);eq(quickAnswer.body.route,'free-quick');eq(sent.at(-1).model,'nvidia/nemotron-3.5-lightning:free');eq(sent.at(-1).max_tokens,350);
@@ -956,5 +956,25 @@ await actions.poll('dm',valid=>{applied=valid();});eq(applied,true);
 pollDoc.hidden=true;let hiddenRan=false;await actions.poll('dm',()=>{hiddenRan=true;});eq(hiddenRan,false);pollDoc.hidden=false;
 await actions.task(()=>{throw Error('Test failure');});eq(notices.at(-1),'Test failure');eq(workNode.hidden,true);
 eq(html.includes('id="workStatus"'),true);
+}
+// V30.2.2: resolve weekday locally and keep unspecified times optional.
+{
+const dateSource=rendered.slice(rendered.indexOf('function suggestedTaskDate('),rendered.indexOf('function renderTaskDraft('));
+const localDayTest=d=>{const x=new Date(d);return x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');};
+const suggest=new Function('localDay',dateSource+';return suggestedTaskDate;')(localDayTest);
+const friday=new Date(2026,11,11,19,49);
+eq(suggest('phone the estate agents monday',friday),'2026-12-14');
+eq(suggest('call estate agent on Monday',friday),'2026-12-14');
+eq(suggest('call tomorrow',friday),'2026-12-12');
+eq(suggest('call today',friday),'2026-12-11');
+eq(suggest('call the agent',friday),'');
+eq(suggest('phone Monday',new Date(2026,11,14,9)),'2026-12-14');
+eq(html.includes('id="intelligenceTaskDue" type="date"'),true);
+eq(html.includes('id="intelligenceTaskTime" type="time"'),true);
+eq(html.includes('data-drawer="intelligence"'),true);
+const due=now+3600000;
+const added=await call('plannerAdd',{title:'DATE_ONLY_V30_TEST',due,dateOnly:true},ownerCookie);
+eq(added.status,200);eq(added.body.items.find(t=>t.title==='DATE_ONLY_V30_TEST').dateOnly,true);
+eq((await call('plannerAdd',{title:'Bad date only',due:null,dateOnly:true},ownerCookie)).status,400);
 }
 Date.now=clock;console.log('Social beta checks passed: '+n);
