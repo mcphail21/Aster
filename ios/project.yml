@@ -15,7 +15,7 @@ targets:
       path: Aster/Info.plist
       properties:
         CFBundleDisplayName: ASTER
-        ASTERBackendURL: ""
+        ASTERBackendURL: "https://aster-beta.micky-mcphail21.workers.dev"
         UILaunchScreen: {}
     settings:
       base:

@@ -2,9 +2,10 @@ name = "aster-beta"
 main = "worker.mjs"
 compatibility_date = "2026-12-01"
 workers_dev = true
+preview_urls = false
 
 [vars]
-ENABLED = "false"
+ENABLED = "true"
 
 [[durable_objects.bindings]]
 name = "QUOTA"
