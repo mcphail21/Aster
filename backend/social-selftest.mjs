@@ -874,6 +874,15 @@ eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
 eq(draftReply.body.thread.turns.at(-1).plannerPrivate,true);
 eq(html.includes('Review Planner task'),true);
+const wording='I have to phone estate agent on monday';
+eq(plannerDraft(wording).title,'phone estate agent on monday');
+const response=await worker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:ownerCookie},body:JSON.stringify({op:'personalAI',thread:intelligenceThread.id,text:wording,consent:true,useKnowledge:false,streamReply:true,plannerContext:true})}),env);
+eq(response.status,200);
+const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(line));
+const done=events.find(e=>e.type==='done');
+eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
+eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
+eq(html.includes('V30.2.1 · REFINEMENT'),true);
 }
 const quickAnswer=await italk('Tell me about my rugby project',{answerMode:'quick'});
 eq(quickAnswer.status,200);eq(quickAnswer.body.route,'free-quick');eq(sent.at(-1).model,'nvidia/nemotron-3.5-lightning:free');eq(sent.at(-1).max_tokens,350);
