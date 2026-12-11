@@ -1,7 +1,7 @@
 {
-  "name": "ASTER Personal AI",
+  "name": "ASTER — Your people. Your AI.",
   "short_name": "ASTER",
-  "description": "Personal AI and research assistant",
+  "description": "Personal AI, private groups and shared discovery.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
