@@ -18,10 +18,11 @@ export function validateImage(value){
  return value;
 }
 export function validateAttachment(value){
- if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['kind','name','image','text'].includes(k)))throw Error('Invalid attachment.');
+ if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!['kind','name','image','text','coverage'].includes(k)))throw Error('Invalid attachment.');
  if(typeof value.name!=='string'||!value.name.trim()||value.name.length>120||/[\u0000-\u001f\u007f]/.test(value.name))throw Error('Invalid attachment name.');
  const name=value.name.trim();
- if(value.kind==='image'&&value.text===undefined)return {kind:'image',name,image:validateImage(value.image)};
- if(value.kind==='text'&&value.image===undefined&&typeof value.text==='string'&&value.text.trim()&&value.text.length<=9000&&!value.text.includes('\u0000'))return {kind:'text',name,text:value.text};
+ if(value.coverage!==undefined&&(typeof value.coverage!=='string'||value.coverage.length>400||!value.coverage.trim()||/[\u0000-\u001f\u007f]/.test(value.coverage)))throw Error('Invalid document extraction coverage.');
+ if(value.kind==='image'&&value.text===undefined&&value.coverage===undefined)return {kind:'image',name,image:validateImage(value.image)};
+ if(value.kind==='text'&&value.image===undefined&&typeof value.text==='string'&&value.text.trim()&&value.text.length<=9000&&!value.text.includes('\u0000'))return {kind:'text',name,text:value.text,...(value.coverage?{coverage:value.coverage}:{})};
  throw Error('Unsupported or oversized attachment. Select an excerpt of up to 9,000 characters.');
 }
