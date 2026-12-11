@@ -1247,6 +1247,7 @@ const paidSent=[];
 const paidWorker=makeWorker(async(url,opts)=>{const p=JSON.parse(opts.body);paidSent.push({url,p});if(url!=='https://api.openai.com/v1/responses')return new Response('{}',{status:502});return new Response(JSON.stringify({status:'completed',model:p.model,service_tier:'default',usage:{input_tokens:1500,output_tokens:100},output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'Mock advanced response'}]}]}));},sourceFetch);
 async function advancedCall(op,data={},cookie=ownerCookie,config=enabled){const r=await paidWorker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({...data,op})}),config);return {status:r.status,body:await r.json()};}
 eq((await advancedCall('me')).body.advancedAI.available,true);
+const advancedStatus=(await advancedCall('advancedAIStatus',{username:'friend',founder:false})).body;eq(advancedStatus.advancedAI.available,true);eq(advancedStatus.advancedAI.ownerTest,true);eq(Object.hasOwn(advancedStatus,'founder'),false);eq((await advancedCall('advancedAIStatus',{username:'owner',founder:true},eventFriend)).body.advancedAI.available,false);
 eq((await advancedCall('me',{},eventFriend)).body.advancedAI.available,false);
 eq((await advancedCall('personalAI',{...base,thread:undefined})).status,400);
 eq((await advancedCall('personalAI',{...base,paidFallback:true})).status,400);
@@ -1256,6 +1257,7 @@ const result=await advancedCall('personalAI',base);
 eq(result.status,200);eq(result.body.provider,'openai');eq(result.body.model,'gpt-6-luna');eq(result.body.thread.turns.at(-1).answer,'Mock advanced response');
 eq(paidSent.length,1);eq(paidSent[0].p.store,false);eq(paidSent[0].p.service_tier,'default');eq(Object.hasOwn(paidSent[0].p,'tools'),false);
 const status=(await advancedCall('me')).body.advancedAI;eq(status.ownerTest,true);eq(status.usedMicros,600);
+eq((await advancedCall('advancedAIStatus')).body.advancedAI.usedMicros,600);
 const unauth=(await advancedCall('personalAI',{...base,thread:t.id},eventFriend));eq(unauth.status,404);eq(paidSent.length,1);
 eq((await advancedCall('personalAI',{...base,answerMode:'think'})).status,429);eq(paidSent.length,1);
 eq((await advancedCall('personalAI',base,ownerCookie,{...enabled,ASTER_OPENAI_ENABLED:'false'})).status,429);eq(paidSent.length,1);
