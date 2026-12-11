@@ -50,10 +50,10 @@ export function estimateMicros(model,input,output){
  return Math.ceil(input*rate.input+output*rate.output);
 }
 const ledgerKey='openai:lifetime:v1';
-const userKey=(id,now)=>'openai:user:'+id+':'+month(now);
+const userKey=(id,now,auth)=>'openai:user:'+id+':'+(auth?.ownerTest?'owner:'+month(now):'subscription:'+auth?.periodStart);
 const readNumber=n=>n===undefined?0:whole(n)?n:null;
 function authorize(record,id,now,config){
- if(config.customers){const tier=verifiedMembership(record,id,now);if(tier)return {tier,ownerTest:false,limit:MEMBERSHIP[tier].budgetMicros};}
+ if(config.customers){const tier=verifiedMembership(record,id,now);if(tier)return {tier,ownerTest:false,limit:MEMBERSHIP[tier].budgetMicros,periodStart:record.periodStart,periodEnd:record.periodEnd};}
  if(id==='owner'&&config.ownerCap>0)return {tier:'max',ownerTest:true,limit:config.ownerCap};
  return null;
 }
@@ -61,9 +61,9 @@ export async function membershipStatus(tx,id,now,config){
  if(!validId(id))return {available:false};
  const record=await tx.get('membership:verified:'+id),tier=verifiedMembership(record,id,now);
  const auth=config?authorize(record,id,now,config):null;
- const used=readNumber(await tx.get(userKey(id,now))),total=readNumber(await tx.get(ledgerKey)),owner=readNumber(await tx.get('openai:owner:lifetime:v1'));
+ const used=readNumber(await tx.get(userKey(id,now,auth))),total=readNumber(await tx.get(ledgerKey)),owner=readNumber(await tx.get('openai:owner:lifetime:v1'));
  const available=!!auth&&used!==null&&total!==null&&owner!==null&&used<auth.limit&&total<config.cap&&(!auth.ownerTest||owner<config.ownerCap);
- return {tier:tier||null,available,ownerTest:!!auth?.ownerTest,budgetMicros:auth?.limit||0,usedMicros:used??0,period:month(now)};
+ return {tier:tier||null,available,ownerTest:!!auth?.ownerTest,budgetMicros:auth?.limit||0,usedMicros:used??0,period:auth&&!auth.ownerTest?new Date(auth.periodEnd).toISOString():month(now)};
 }
 export async function reserveOpenAI(tx,{id,route,bound,requestId},now,config){
  if(!config||!validId(id)||typeof requestId!=='string'||!/^[a-f0-9]{64}$/.test(requestId)||!bound||!whole(bound.input)||bound.input<4096||!whole(bound.output)||bound.output<32)return null;
@@ -71,7 +71,7 @@ export async function reserveOpenAI(tx,{id,route,bound,requestId},now,config){
  if(!auth)return null;
  const model=chooseOpenAI(auth.tier,route),amount=estimateMicros(model,bound.input,bound.output);
  if(!amount)return null;
- const key=userKey(id,now),reservationKey='openai:reservation:'+requestId;
+ const key=userKey(id,now,auth),reservationKey='openai:reservation:'+requestId;
  if(await tx.get(reservationKey)!==undefined)return null;
  const total=readNumber(await tx.get(ledgerKey)),used=readNumber(await tx.get(key)),owner=readNumber(await tx.get('openai:owner:lifetime:v1'));
  if([total,used,owner].includes(null)||total+amount>config.cap||used+amount>auth.limit||(auth.ownerTest&&owner+amount>config.ownerCap))return null;
