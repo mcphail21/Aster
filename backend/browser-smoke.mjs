@@ -2,11 +2,30 @@
 // No production credentials, provider calls or user data are used.
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {deflateRawSync} from 'node:zlib';
 import {chromium,webkit} from 'playwright';
 import {makeWorker,Quota} from './worker.mjs';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
 const origin='https://aster-browser.test';
 const codes={owner:'browser-owner-invite-01234567890123456789',friend:'browser-friend-invite-01234567890123456789'};
+// Small synthetic Office archives and text-layer PDF; no personal data.
+function zipFixture(entries){
+ let offset=0;const parts=[],directory=[];
+ function crc32(buf){let crc=0xffffffff;for(const b of buf){crc^=b;for(let i=0;i<8;i++)crc=(crc>>>1)^((crc&1)?0xedb88320:0);}return (crc^0xffffffff)>>>0;}
+ for(const [path,value] of Object.entries(entries)){
+  const name=Buffer.from(path),plain=Buffer.from(value),packed=deflateRawSync(plain),crc=crc32(plain);
+  const head=Buffer.alloc(30);head.writeUInt32LE(0x04034b50);head.writeUInt16LE(20,4);head.writeUInt16LE(8,8);head.writeUInt32LE(crc,14);head.writeUInt32LE(packed.length,18);head.writeUInt32LE(plain.length,22);head.writeUInt16LE(name.length,26);
+  const central=Buffer.alloc(46);central.writeUInt32LE(0x02014b50);central.writeUInt16LE(20,4);central.writeUInt16LE(20,6);central.writeUInt16LE(8,10);central.writeUInt32LE(crc,16);central.writeUInt32LE(packed.length,20);central.writeUInt32LE(plain.length,24);central.writeUInt16LE(name.length,28);central.writeUInt32LE(offset,42);
+  parts.push(head,name,packed);directory.push(central,name);offset+=head.length+name.length+packed.length;
+ }
+ const central=Buffer.concat(directory),end=Buffer.alloc(22);end.writeUInt32LE(0x06054b50);end.writeUInt16LE(Object.keys(entries).length,8);end.writeUInt16LE(Object.keys(entries).length,10);end.writeUInt32LE(central.length,12);end.writeUInt32LE(offset,16);return Buffer.concat([...parts,central,end]);
+}
+const word=zipFixture({'word/document.xml':'<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Word smoke text</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>Table item</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>42</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>'});
+const excel=zipFixture({'xl/workbook.xml':'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Budget" sheetId="1" r:id="rId1"/></sheets></workbook>','xl/_rels/workbook.xml.rels':'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>','xl/sharedStrings.xml':'<sst xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><si><t>Rent</t></si></sst>','xl/worksheets/sheet1.xml':'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData><row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1"><v>1200</v></c><c r="C1"><f>B1*2</f><v>2400</v></c></row></sheetData></worksheet>'});
+function pdfFixture(){
+ const stream='BT /F1 18 Tf 72 720 Td (PDF smoke text) Tj ET\n',objects=['<< /Type /Catalog /Pages 2 0 R >>','<< /Type /Pages /Kids [3 0 R] /Count 1 >>','<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>','<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>','<< /Length '+stream.length+' >>\nstream\n'+stream+'endstream'];let out='%PDF-1.4\n',offsets=[0];objects.forEach((object,i)=>{offsets.push(Buffer.byteLength(out));out+=(i+1)+' 0 obj\n'+object+'\nendobj\n';});const start=Buffer.byteLength(out);out+='xref\n0 '+offsets.length+'\n0000000000 65535 f \n'+offsets.slice(1).map(x=>String(x).padStart(10,'0')+' 00000 n \n').join('')+'trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n';return Buffer.from(out);
+}
 const selected=process.env.ASTER_BROWSER||'all';
 let passed=0;
 for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
@@ -22,6 +41,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   return objects.get(key);
  }
  const env={ENABLED:'true',OPENROUTER_API_KEY:'mock',BETA_CODES:JSON.stringify(codes),QUOTA:{idFromName:x=>x,get:x=>({fetch:(url,opts)=>instance(x).fetch(new Request(url,opts))})}};
+ env.DOCUMENT_ASSETS={fetch:async req=>{const path=new URL(req.url).pathname;if(!/^\/social\/document-assets\/pdfjs\/[a-zA-Z0-9_./-]+$/.test(path)||path.includes('..'))return new Response('Not found',{status:404});try{const data=await readFile(new URL('./document-assets'+path,import.meta.url));return new Response(data,{headers:{'Content-Type':path.endsWith('.mjs')?'text/javascript':'application/octet-stream','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'self'"}});}catch{return new Response('Not found',{status:404});}}};
  let providerCalls=0;
  const worker=makeWorker(async()=>{providerCalls++;return new Response(JSON.stringify({model:'mock/free',choices:[{message:{content:'Browser test AI reply.'},finish_reason:'stop'}]}),{headers:{'Content-Type':'application/json'}});},async()=>{throw Error('External requests are not permitted in smoke tests.');});
  async function fixture(op,data={},cookie=''){
@@ -134,6 +154,16 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await click(a,'#personalForm button[type="submit"]');await contains(a,'#personalTurns','blue.jpg');assert.equal(providerCalls,3);
   assert.equal(await a.locator('#aiAttachmentPreview').isVisible(),false);
   await load(a,'personal');await contains(a,'#personalTurns','blue.jpg');
+  for(const [filename,buffer,expected] of [['sample.docx',word,'Word smoke text'],['sample.xlsx',excel,'B1: "1200"'],['sample.pdf',pdfFixture(),'PDF smoke text']]){
+   await a.locator('#aiAttachmentInput').setInputFiles({name:filename,mimeType:'application/octet-stream',buffer});
+   await idle(a);const status=await a.locator('#personalChatStatus').textContent();assert.equal(await a.locator('#aiAttachmentPreview').isVisible(),true,filename+' extraction failed: '+status);
+   await contains(a,'#aiAttachmentText',expected);await fits(a,filename+' preview');
+   assert.equal(await a.locator('#aiAttachmentConsent').isChecked(),false);
+   if(filename==='sample.xlsx')await contains(a,'#aiAttachmentText','[cached: 2400]');
+   if(filename==='sample.pdf')await contains(a,'#aiAttachmentCoverage','1 of 1 pages read');
+   await click(a,'#aiAttachmentRemove');assert.equal(await a.locator('#aiAttachmentPreview').isVisible(),false);
+  }
+  assert.equal(providerCalls,3);
   assert.deepEqual(errors,[]);
   passed++;console.log(name+' mobile browser smoke passed: posts, reactions, comments, QR, DMs, groups, AI, Planner, attachments and navigation.');
  }finally{await browser.close();}
