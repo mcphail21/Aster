@@ -256,7 +256,7 @@ const sender=rendered.slice(rendered.indexOf('async function sendPersonal()'),re
 assert.doesNotMatch(sender,/notice\("ASTER is thinking/);
 assert.match(sender,/pending=pendingPersonal\(text\)/);
 assert.match(sender,/await revealPersonal\(/);
-assert.match(sender,/finally\{setPersonalThinking\(false\)\}/);
+assert.match(sender,/finally\{setPersonalThinking\(false\);?\}/);
 const formatter=rendered.slice(rendered.indexOf('function appendInline('),rendered.indexOf('function renderPersonal('));
 class FormatNode{constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.textContent='';}append(...nodes){this.children.push(...nodes);}}
 const fakeDoc={createElement:tag=>new FormatNode(tag),createTextNode:text=>({textContent:text})};
