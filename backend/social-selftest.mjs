@@ -352,4 +352,37 @@ assert.match(html,/id="groupSettings" hidden/);
 assert.match(html,/<\/details><\/section>\s*<section id="conversation" hidden/);
 assert.match(rendered,/show\("conversation"\)/);
 assert.match(rendered,/tab!=="conversation"/);
+// V21.2: group orbit has bounded, distinct positions and working pagination.
+assert.match(html,/id="groupOrbitPaging"/);
+assert.match(html,/id="groupOrbitEmpty"/);
+assert.match(rendered,/centre.textContent="Groups"/);
+assert.match(rendered,/groupOrbitItems.slice\(groupOrbitPage\*6,groupOrbitPage\*6\+6\)/);
+assert.match(rendered,/b.onclick=\(\)=>task\(\(\)=>openGroup\(g.id\)\)/);
+const orbitSource=rendered.slice(rendered.indexOf('function groupOrbitLayout('),rendered.indexOf('function renderGroupOrbit('));
+const orbitLayout=new Function(orbitSource+';return groupOrbitLayout;')();
+eq(orbitLayout(0).length,0);
+for(let count=1;count<=6;count++){
+ const points=orbitLayout(count);eq(points.length,count);
+ eq(points.every(p=>p.x>=16&&p.x<=84&&p.y>=12&&p.y<=80),true);
+ eq(new Set(points.map(p=>p.x.toFixed(3)+','+p.y.toFixed(3))).size,count);
+}
+const gallerySource=rendered.slice(rendered.indexOf('let groupOrbitItems='),rendered.indexOf('function closeGroupSettings()'));
+class OrbitNode {
+ constructor(tag){this.tagName=tag;this.children=[];this.style={};this.attrs={};this.classList={add(){},toggle(){}};}
+ append(...nodes){this.children.push(...nodes);}
+ replaceChildren(){this.children=[];}
+ setAttribute(k,v){this.attrs[k]=v;}
+}
+const orbitElements=new Map(),orbitElement=id=>{if(!orbitElements.has(id))orbitElements.set(id,new OrbitNode('div'));return orbitElements.get(id);};
+const orbitDocument={createElement:tag=>new OrbitNode(tag),createElementNS:(_,tag)=>new OrbitNode(tag)};
+let opened=null;
+const orbitTest=new Function('
+,'document','api','groupAvatar','task','openGroup',gallerySource+';return {groups};')(orbitElement,orbitDocument,async()=>({groups:Array.from({length:14},(_,i)=>({id:String(i),name:"Group "+i}))}),(el,g)=>{el.textContent=g.name;},fn=>fn(),id=>{opened=id;});
+await orbitTest.groups();
+const tiles=()=>orbitElement('groupButtons').children.filter(x=>x.className==='group-tile');
+eq(tiles().length,6);eq(orbitElement('groupOrbitPage').textContent,'1 / 3');eq(orbitElement('groupOrbitPrev').disabled,true);
+tiles()[0].onclick();eq(opened,'0');
+orbitElement('groupOrbitNext').onclick();eq(orbitElement('groupOrbitPage').textContent,'2 / 3');eq(tiles().length,6);
+orbitElement('groupOrbitNext').onclick();eq(tiles().length,2);eq(orbitElement('groupOrbitNext').disabled,true);tiles()[1].onclick();eq(opened,'13');
+orbitElement('groupOrbitPrev').onclick();eq(tiles().length,6);
 Date.now=clock;console.log('Social beta checks passed: '+n);
