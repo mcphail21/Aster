@@ -7,7 +7,7 @@ const ORIGIN='https://mcphail21.github.io';
 const ROUTER='https://openrouter.ai/api/v1/chat/completions';
 const MODEL='openrouter/free';
 // Hardcoded free variants only. Standard and retries use the free router.
-const routeModel=route=>route==='free-quick'?'nvidia/nemotron-3.5-lightning:free':route==='free-detailed'?'google/gemma-4-31b-it:free':MODEL;
+export const routeModel=route=>route==='free-reasoning'?'nvidia/nemotron-3-ultra-550b-a55b:free':route==='free-quick'?'nvidia/nemotron-3.5-lightning:free':route==='free-detailed'?'google/gemma-4-31b-it:free':MODEL;
 const MAX_BYTES=65536;
 const DAILY_GLOBAL=40, DAILY_USER=8, MINUTE_USER=3;
 const baseHeaders={'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
@@ -27,7 +27,7 @@ export function makeWorker(upstream=fetch,sourceFetch=fetch){async function chat
 // Fresh UTC context for all provider calls, including legacy API and research.
  payload.messages[0].content+=' Current server time (UTC): '+new Date(Date.now()).toISOString()+'. Use the explicitly supplied local timezone context where available.';
  const entitlement=planFor(env,id);
-const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),35000);const cancel=()=>ctl.abort();if(cancelSignal?.aborted)cancel();else cancelSignal?.addEventListener('abort',cancel,{once:true});
+const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),route==='free-reasoning'?65000:35000);const cancel=()=>ctl.abort();if(cancelSignal?.aborted)cancel();else cancelSignal?.addEventListener('abort',cancel,{once:true});
 try{
  for(let attempt=0;attempt<2;attempt++){
   if(ctl.signal.aborted)return reply({error:'AI request cancelled.'},502,origin);
@@ -36,7 +36,7 @@ try{
    if(r.status===429){const limit=await r.json();const message=limit.reason==='minute'?'Too many requests this minute. Try again shortly.':limit.reason==='shared'?'ASTER’s shared free AI allowance is exhausted for today. Try again after midnight UTC.':limit.reason==='daily'?'Your daily AI allowance is exhausted. It resets at midnight UTC.':'AI allowance temporarily unavailable. Please try again.';return reply({error:(attempt?'The first model did not return a usable answer. ':'')+message+' Your question is preserved.',reason:limit.reason,remaining:limit.remaining},429,origin);}
    if(!r.ok)throw Error('Quota unavailable');quota=await r.json();if(quota.ok!==true)throw Error('Quota unavailable');
   }catch{return reply({error:'Usage service unavailable; no further AI request sent.'},503,origin);}
-  const requestPayload={...payload,model:attempt?MODEL:routeModel(route),...(attempt?{max_tokens:1800}:{}),stream:!!onDelta};
+  const requestPayload={...payload,model:attempt?(route==='free-reasoning'?routeModel('free-detailed'):MODEL):routeModel(route),...(attempt?{max_tokens:1800}:{}),stream:!!onDelta};
   let r;try{r=await upstream(ROUTER,{method:'POST',headers:{Authorization:'Bearer '+env.OPENROUTER_API_KEY,'Content-Type':'application/json'},body:JSON.stringify(requestPayload),redirect:'manual',signal:ctl.signal});}catch(e){if(attempt===0&&!ctl.signal.aborted)continue;throw e;}
   if(!r.ok){if(attempt===0&&([502,503,504].includes(r.status)||requestPayload.model!==MODEL&&[400,404,429].includes(r.status))&&!ctl.signal.aborted)continue;return reply({error:r.status===429?'AI provider free quota reached.':'AI provider temporarily unavailable. Your question is preserved.'},r.status===429?429:502,origin);}
   if(onDelta&&r.headers.get('Content-Type')?.includes('text/event-stream')){let emitted=false;try{const result=await readProviderStream(r,delta=>{emitted=true;onDelta(delta);},ctl.signal);if(result.text.trim())return reply({text:result.text,model:result.model||requestPayload.model,incomplete:result.finish==='length',remaining:quota.remaining,retried:attempt>0},200,origin);if(attempt===0&&!emitted&&!ctl.signal.aborted)continue;return reply({error:'The AI model did not return an answer. Please try again; your question is preserved.'},502,origin);}catch(e){if(attempt===0&&!emitted&&!ctl.signal.aborted&&e.status!==422)continue;return reply({error:e.status===422?'The AI provider declined this request.':'The AI reply was interrupted. Your question is preserved.'},e.status===422?422:502,origin);}}
