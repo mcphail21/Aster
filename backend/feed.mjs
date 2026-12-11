@@ -10,9 +10,15 @@ export async function notify(tx,to,from,kind,ref,id,now){
  const remaining=items.filter(x=>x.read||x.from!==from||x.kind!==kind||x.ref!==ref);
  remaining.push({id,from,kind,ref,at:now,read:false});await tx.put(key,remaining.slice(-60));
 }
+function photoData(value){
+ if(value===undefined||value==='')return '';
+ if(typeof value!=='string'||value.length>28000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(value))throw Error('Choose a compressed JPEG photo.');
+ const bytes=atob(value.slice(23));if(bytes.length<20||bytes.charCodeAt(0)!==255||bytes.charCodeAt(1)!==216||bytes.charCodeAt(bytes.length-2)!==255||bytes.charCodeAt(bytes.length-1)!==217)throw Error('Invalid JPEG photo.');
+ return value;
+}
 export async function feedStore(tx,b,p,now){
  const id=p.id,d=b.data||{},get=k=>tx.get(k),put=(k,v)=>tx.put(k,v),del=k=>tx.delete(k);
- const ids=await get('feed:ids')||[], profiles=new Map([[id,p]]);
+ const ids=await get('feed:ids')||[], profiles=new Map([[id,p]]),saved=await get('feed:saved:'+id)||[];
  async function user(x){if(!b.active.includes(x))return null;if(!profiles.has(x))profiles.set(x,await get('p:'+x));return profiles.get(x);}
  function related(a,q){return !(a.blocked||[]).includes(q.id)&&!(q.blocked||[]).includes(a.id);}
  async function canSee(x){const q=await user(x);return !!q&&(x===id||(q.visible===true&&!q.profileSuspended&&related(p,q)));}
@@ -21,18 +27,21 @@ export async function feedStore(tx,b,p,now){
   const reactors=[];for(const r of post.reactions||[])if(await canSee(r.user))reactors.push(r);
   const comments=[];for(const c of post.comments||[]){if(c.hidden||!await canSee(c.author))continue;const a=await user(c.author);comments.push({id:c.id,author:c.author,name:a.name,text:c.text,at:c.at,own:c.author===id,canDelete:c.author===id||post.author===id});}
   const mine=reactors.find(r=>r.user===id)||{};
-  return {id:post.id,author:post.author,name:q.name,avatar:q.avatar||'',text:post.text,at:post.at,own:post.author===id,sparks:reactors.filter(r=>r.spark).length,relays:reactors.filter(r=>r.relay).length,agree:reactors.filter(r=>r.vote==='agree').length,disagree:reactors.filter(r=>r.vote==='disagree').length,mine:{spark:!!mine.spark,relay:!!mine.relay,vote:mine.vote||''},comments};
+  return {id:post.id,author:post.author,name:q.name,avatar:q.avatar||'',text:post.text,photo:post.photo?await get('feed:photo:'+post.id)||'':'',saved:saved.includes(post.id),at:post.at,own:post.author===id,sparks:reactors.filter(r=>r.spark).length,relays:reactors.filter(r=>r.relay).length,agree:reactors.filter(r=>r.vote==='agree').length,disagree:reactors.filter(r=>r.vote==='disagree').length,mine:{spark:!!mine.spark,relay:!!mine.relay,vote:mine.vote||''},comments};
  }
  async function getPost(key){if(!validId(key))return null;return await get('post:'+key);}
  const publishAllowed=p.visible===true&&!p.profileSuspended;
  if(b.op==='feedList'){
-  const mode=d.mode||'discover';if(!['discover','following','profile'].includes(mode))return err('Unknown feed.');
+  const mode=d.mode||'discover';if(!['discover','following','profile','saved','search'].includes(mode))return err('Unknown feed.');
   if(mode==='profile'&&!await canSee(d.username))return err('Profile unavailable.',404);
+  const query=clean(d.query,100).toLowerCase();if(mode==='search'&&!query)return err('Enter a search term.');
   const items=[];
   for(const key of ids.slice().reverse()){
    const post=await getPost(key);if(!post||post.hidden||!await canSee(post.author))continue;
    let via=null,activityAt=post.at;
    if(mode==='profile'&&post.author!==d.username)continue;
+   if(mode==='saved'&&!saved.includes(post.id))continue;
+   if(mode==='search'&&!post.text.toLowerCase().includes(query))continue;
    if(mode==='following'&&post.author!==id&&!(p.following||[]).includes(post.author)){
     for(const r of post.reactions||[])if(r.relay&&(p.following||[]).includes(r.user)&&await canSee(r.user)&&(!via||r.relayAt>activityAt)){via={username:r.user,name:(await user(r.user)).name};activityAt=r.relayAt;}
     if(!via)continue;
@@ -43,18 +52,22 @@ export async function feedStore(tx,b,p,now){
  }
  if(b.op==='feedCreate'){
   if(!publishAllowed)return err('Enable profile visibility before publishing to ASTER.',403);
-  const text=clean(d.text,2000);if(!text||typeof d.text!=='string'||d.text.length>2000)return err('Write a post of up to 2,000 characters.');
+  let photo;try{photo=photoData(d.photo);}catch(e){return err(e.message);}
+  const text=clean(d.text,2000);if((!text&&!photo)||typeof d.text!=='string'||d.text.length>2000)return err('Write a post of up to 2,000 characters or attach a photo.');
   if(ids.length>=120)return err('Beta feed capacity reached. Delete an older post first.',429);
   const recent=await get('feed:last:'+id)||0;if(now-recent<1500)return err('Please slow down.',429);
-  const post={id:b.random,author:id,text,at:now,reactions:[],comments:[]};
+  const post={id:b.random,author:id,text,photo:!!photo,at:now,reactions:[],comments:[]};if(photo)await put('feed:photo:'+post.id,photo);
   await put('post:'+post.id,post);await put('feed:ids',[...ids,post.id]);await put('feed:last:'+id,now);
   return json({post:await postView(post)});
  }
  const post=await getPost(d.post);
  if(!post)return err('Post unavailable.',404);
  if(b.op==='feedModerate'){if(id!=='owner')return err('Forbidden.',403);if(typeof d.hidden!=='boolean')return err('Invalid moderation action.');post.hidden=d.hidden;await put('post:'+post.id,post);return json({ok:true});}
- if(b.op==='feedDelete'){if(post.author!==id)return err('Only the author can delete this post.',403);await del('post:'+post.id);await put('feed:ids',ids.filter(x=>x!==post.id));return json({ok:true});}
+ if(b.op==='feedDelete'){if(post.author!==id)return err('Only the author can delete this post.',403);await del('post:'+post.id);await del('feed:photo:'+post.id);await put('feed:ids',ids.filter(x=>x!==post.id));return json({ok:true});}
+ if(b.op==='feedReportedPhoto'){if(id!=='owner')return err('Forbidden.',403);const reports=await get('reports')||[];if(!reports.some(r=>r.kind==='feedPost'&&r.post===post.id&&r.id===d.report))return err('Report unavailable.',404);return json({photo:await get('feed:photo:'+post.id)||''});}
  if(post.hidden||!await canSee(post.author))return err('Post unavailable.',404);
+ if(b.op==='feedGet')return json({post:await postView(post)});
+ if(b.op==='feedSave'){if(typeof d.enabled!=='boolean')return err('Invalid save action.');const next=saved.filter(x=>x!==post.id&&ids.includes(x));if(d.enabled){if(next.length>=60)return err('Saved post limit reached.',429);next.push(post.id);}await put('feed:saved:'+id,next);return json({ok:true});}
  if(b.op==='feedReact'){
   if(!publishAllowed)return err('Enable your profile before interacting.',403);
   if(!['spark','relay','agree','disagree'].includes(d.action)||typeof d.enabled!=='boolean')return err('Invalid reaction.');
@@ -86,7 +99,7 @@ export async function feedStore(tx,b,p,now){
   const reports=await get('reports')||[],kind=c?'feedComment':'feedPost';
   if(reports.some(x=>x.by===id&&x.kind===kind&&x.post===post.id&&x.comment===(c?.id||null)))return json({ok:true});
   if(reports.length>=50)return err('Report queue full. Contact the beta operator.',429);
-  reports.push({id:b.random,kind,by:id,group:'ASTER feed',user:author,post:post.id,comment:c?.id||null,text:c?c.text:post.text,reason,at:now});await put('reports',reports);return json({ok:true});
+  reports.push({id:b.random,kind,by:id,group:'ASTER feed',user:author,post:post.id,comment:c?.id||null,text:c?c.text:post.text,photo:!c&&!!post.photo,reason,at:now});await put('reports',reports);return json({ok:true});
  }
  return err('Unknown feed operation.',404);
 }
