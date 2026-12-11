@@ -1,4 +1,4 @@
-/social/document-assets/pdfjs/*
+/social/document-assets/*
   X-Content-Type-Options: nosniff
   Content-Security-Policy: default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'self'
   Referrer-Policy: no-referrer
