@@ -7,7 +7,7 @@ const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const clean=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
 const DAY=86400000;
 const key=id=>'intelligence:v1:'+id;
-const defaultState=()=>({planner:false,memory:true,notes:[]});
+const defaultState=()=>({planner:false,memory:true,proactive:false,notes:[]});
 const words=s=>new Set((s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[]).filter(w=>!['the','and','what','how','for','with','this','that','about','from','have','please','could','would','you','are','can'].includes(w)));
 export function retrieveMemory(notes,query,limit=5){const q=words(query);return notes.map(note=>({note,score:[...words(note.title+' '+note.text)].filter(w=>q.has(w)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.note.updated-a.note.updated).slice(0,limit).map(x=>({title:x.note.title,text:x.note.text}));}
 export function routeQuestion(text,mode='auto'){
@@ -44,6 +44,15 @@ export function temporalAnswer(text,now=Date.now(),zone='UTC'){
  if(!/^(?:today|tomorrow|yesterday|(?:next\s+)?(?:sunday|monday|tuesday|wednesday|thursday|friday|saturday)|in\s+(?:\d{1,3}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\s+(?:days?|weeks?))$/.test(m[1]))return null;
  const date=relativeDate(m[1],now,zone);return date?fullDate(Date.parse(date+'T12:00:00Z'),'UTC')+(m[1].startsWith('next ')?' (using the next Monday–Sunday calendar week).':'.'):null;
 }
+// Recurrence uses civil calendar dates, not fixed 24-hour intervals.
+// For a nonexistent local time at a DST transition, move forward by the gap;
+// for an ambiguous repeated time, choose the earlier occurrence.
+function wallParts(now,zone){const parts=new Intl.DateTimeFormat('en-GB',{timeZone:zone,year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'numeric',second:'numeric',hourCycle:'h23'}).formatToParts(now);const get=k=>Number(parts.find(p=>p.type===k).value);return [get('year'),get('month')-1,get('day'),get('hour'),get('minute'),get('second')];}
+function wallEpoch(parts,ms=0){return Date.UTC(...parts,ms);}
+function wallToInstant(parts,zone,ms=0){const target=wallEpoch(parts,ms),offsets=new Set();for(const h of [-36,-12,0,12,36]){const instant=target+h*3600000;offsets.add(wallEpoch(wallParts(instant,zone),ms)-instant);}const candidates=[...offsets].map(o=>target-o).map(t=>({t,delta:wallEpoch(wallParts(t,zone),ms)-target}));const exact=candidates.filter(x=>x.delta===0).sort((a,b)=>a.t-b.t);if(exact.length)return exact[0].t;return candidates.filter(x=>x.delta>0).sort((a,b)=>a.delta-b.delta||a.t-b.t)[0]?.t??null;}
+export function repeatRule(due,repeat,zone){if(!['daily','weekly'].includes(repeat)||!Number.isSafeInteger(due)||typeof zone!=='string'||safeZone(zone)!==zone)return null;const parts=wallParts(due,zone);return {frequency:repeat,zone,clock:parts.slice(3),ms:((due%1000)+1000)%1000};}
+export function nextRepeat(due,rule,now){if(!rule||!['daily','weekly'].includes(rule.frequency))return null;const zone=safeZone(rule.zone),step=rule.frequency==='weekly'?7:1,base=civilDay(due,zone),today=civilDay(now,zone);const elapsed=Math.max(0,Math.floor((today-base)/DAY));let count=Math.max(1,Math.floor(elapsed/step));for(let i=0;i<3;i++,count++){const day=new Date(base);day.setUTCDate(day.getUTCDate()+count*step);const next=wallToInstant([day.getUTCFullYear(),day.getUTCMonth(),day.getUTCDate(),...rule.clock],zone,rule.ms);if(next!==null&&next>now&&next>due)return next;}return null;}
+export function proactiveItems(tasks,events,now,zone){const day=isoDay(civilDay(now,zone));const pending=tasks.filter(t=>!t.done&&Number.isFinite(t.due)).map(t=>({id:t.id,title:t.title,due:t.due,dateOnly:!!t.dateOnly,kind:t.due<now?'overdue':isoDay(civilDay(t.due,zone))===day?'today':null})).filter(t=>t.kind);const soon=events.filter(e=>e.status==='attend'&&e.start>=now&&e.start<=now+3600000).map(e=>({title:e.title,due:e.start,kind:'event',dateOnly:false}));const rows=[...pending,...soon].sort((a,b)=>a.due-b.due);return {overdue:pending.filter(t=>t.kind==='overdue').length,today:pending.filter(t=>t.kind==='today').length,events:soon.length,items:rows.slice(0,40)};}
 const dayKey=(t,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(t);
 const dateLabel=(t,zone)=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t);
 async function schedule(tx,p,active,privateOnly=false){
@@ -67,8 +76,9 @@ function sameMembers(a,b){return a.length===b.length&&a.every(x=>b.includes(x));
 function syncView(s,g,id){const current=sameMembers(s.members,g.members)&&(s.epoch??0)===(g.aiEpoch||0);const responses=current?s.responses:{};const count=Object.keys(responses).length;return {id:s.id,title:s.title,slots:s.slots.map((slot,i)=>({...slot,available:Object.values(responses).filter(a=>a.includes(i)).length})),responded:count,total:g.members.length,myChoices:Object.hasOwn(responses,id)?responses[id]:null,stale:!current,own:s.owner===id};}
 export async function intelligenceStore(tx,b,p,now){
  const d=b.data||{},id=p.id,active=b.active||[],k=key(id),state=await tx.get(k)||defaultState();
- if(b.op==='intelligenceState')return json(state);
- if(b.op==='intelligenceSettings'){if(typeof d.planner!=='boolean'||typeof d.memory!=='boolean')return err('Choose permissions.');state.planner=d.planner;state.memory=d.memory;await tx.put(k,state);return json(state);}
+ if(b.op==='intelligenceState')return json({...state,proactive:state.proactive===true});
+ if(b.op==='intelligenceSettings'){if(typeof d.planner!=='boolean'||typeof d.memory!=='boolean')return err('Choose permissions.');if(d.proactive!==undefined&&typeof d.proactive!=='boolean')return err('Choose reminder permission.');state.planner=d.planner;state.memory=d.memory;state.proactive=state.planner&&(d.proactive===undefined?state.proactive===true:d.proactive===true);await tx.put(k,state);return json(state);}
+ if(b.op==='intelligenceProactive'){if(!state.planner||state.proactive!==true)return json({enabled:false,overdue:0,today:0,events:0,items:[]});const tasks=await tx.get('planner:'+id)||[];const visible=await schedule(tx,p,active);return json({enabled:true,...proactiveItems(tasks,visible.events,now,safeZone(d.zone))});}
  if(b.op==='intelligenceRemember'){if(typeof d.title!=='string'||typeof d.text!=='string'||!d.title.trim()||!d.text.trim()||d.title.length>80||d.text.length>500)return err('Enter a title and note (maximum 80 and 500 characters).');const existing=d.note?state.notes.find(n=>n.id===d.note):null;if(d.note&&!existing)return err('Memory not found.',404);if(!existing&&state.notes.length>=20)return err('Memory limit reached. Remove an old note first.',429);const note={id:existing?.id||b.random,title:clean(d.title,80),text:clean(d.text,500),updated:now};state.notes=state.notes.filter(n=>n.id!==note.id);state.notes.unshift(note);await tx.put(k,state);return json(state);}
  if(b.op==='intelligenceForget'){if(!state.notes.some(n=>n.id===d.note))return err('Memory not found.',404);state.notes=state.notes.filter(n=>n.id!==d.note);await tx.put(k,state);return json(state);}
  if(b.op==='intelligenceContext'){ // internal-only, never exposed directly by the HTTP allowlist
@@ -83,7 +93,7 @@ export async function intelligenceStore(tx,b,p,now){
   return json(result);
  }
  if(b.op==='intelligencePlanner'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(!['today','tomorrow','upcoming'].includes(d.period))return err('Choose a time period.');const zone=safeZone(d.zone);return json({text:plannerAnswer(range(await schedule(tx,p,active),d.period,now,zone),d.period,zone),local:true});}
- if(b.op==='intelligenceTask'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(d.confirm!==true)return err('Confirm the task before saving.');return accountStore(tx,{...b,op:'plannerAdd',data:{title:d.title,due:d.due,dateOnly:d.dateOnly}},p,now);}
+ if(b.op==='intelligenceTask'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(d.confirm!==true)return err('Confirm the task before saving.');return accountStore(tx,{...b,op:'plannerAdd',data:{title:d.title,due:d.due,dateOnly:d.dateOnly,repeat:d.repeat,zone:d.zone}},p,now);}
  if(b.op.startsWith('sync')){
   const g=await groupAccess(tx,b,p);if(!g)return err('Group unavailable.',404);const sk=syncKey(g.id);let s=await tx.get(sk);
   if(b.op==='syncList')return json({owner:g.owner===id,proposal:s&&s.slots.some(x=>x.end>now)?syncView(s,g,id):null});
