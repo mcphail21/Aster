@@ -46,16 +46,24 @@ export async function socialStore(storage,request){
   if(b.op==='lookup'){const s=hex(b.hash)?await get('s:'+b.hash):null;return json({session:s&&s.expires>now?s:null,registered:(await get('auth:accounts')||[]).filter(x=>!b.testEmailHash||x.emailHash===b.testEmailHash).map(x=>x.id)});}
   if(b.op==='emailStart'){
    if(!hex(b.emailHash)||!hex(b.tokenHash)||!hex(b.ipHash)||!Array.isArray(b.betaIds)||!['register','signin'].includes(b.kind))return err('Invalid email request.');
-   const day=Math.floor(now/DAY);let rate=await get('auth:rate');if(rate?.day!==day)rate={day,attempts:0,sent:0,ips:{},emails:{}};
-   if(rate.attempts>=AUTH_ATTEMPTS_DAILY||rate.sent>=AUTH_SEND_DAILY||(rate.ips[b.ipHash]||0)>=8||(rate.emails[b.emailHash]||0)>=3)return err('Too many email requests. Try again later.',429);
+   const pilot=b.testEmailHash===b.emailHash&&hex(b.testEmailHash);
+   const rateKey=pilot?'auth:rate:pilot:v1':'auth:rate';
+   const day=Math.floor(now/DAY);let rate=await get(rateKey);if(rate?.day!==day)rate={day,attempts:0,sent:0,ips:{},emails:{}};
+   if(rate.attempts>=(pilot?15:AUTH_ATTEMPTS_DAILY)||rate.sent>=(pilot?10:AUTH_SEND_DAILY)||(rate.ips[b.ipHash]||0)>=(pilot?15:8)||(rate.emails[b.emailHash]||0)>=(pilot?15:3))return err(pilot?'Private test email limit reached. Resets at midnight UTC.':'Too many email requests. Daily limits reset at midnight UTC.',429);
    rate.attempts++;rate.ips[b.ipHash]=(rate.ips[b.ipHash]||0)+1;rate.emails[b.emailHash]=(rate.emails[b.emailHash]||0)+1;
    const accounts=await get('auth:accounts')||[],existing=accounts.find(x=>x.emailHash===b.emailHash);
    let id=b.kind==='signin'?existing?.id:newUsername(b.username);
    const canSend=!!id&&!reserved(id,b.betaIds)&&(b.kind==='signin'?!!existing:!existing&&accounts.length<AUTH_CAP&&!accounts.some(x=>x.id===id)&&!await get('p:'+id));
-   if(!canSend){await put('auth:rate',rate);return json({send:false});}
+   if(!canSend){await put(rateKey,rate);return json({send:false});}
    const pending=(await get('auth:pending')||[]).filter(x=>x.expires>now&&x.emailHash!==b.emailHash);
    pending.push({id,emailHash:b.emailHash,tokenHash:b.tokenHash,kind:b.kind,expires:now+AUTH_TTL});rate.sent++;
-   await put('auth:pending',pending);await put('auth:rate',rate);return json({send:true});
+   await put('auth:pending',pending);await put(rateKey,rate);return json({send:true});
+  }
+  if(b.op==='emailRejected'){
+   if(!hex(b.tokenHash)||!hex(b.testEmailHash))return err('Invalid email request.');
+   const pending=await get('auth:pending')||[],entry=pending.find(x=>x.tokenHash===b.tokenHash&&x.emailHash===b.testEmailHash);
+   if(entry){await put('auth:pending',pending.filter(x=>x!==entry));const rate=await get('auth:rate:pilot:v1');if(rate?.day===Math.floor(now/DAY)){rate.sent=Math.max(0,rate.sent-1);await put('auth:rate:pilot:v1',rate);}}
+   return json({ok:true});
   }
   if(b.op==='emailFinish'){
    if(!hex(b.tokenHash)||!hex(b.hash)||!hex(b.stamp)||!hex(b.refCode)||!Array.isArray(b.betaIds))return err('Invalid sign-in link.');
@@ -241,14 +249,14 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,html,
    if(kind==='register'&&(d.adult!==true||d.agree!==true))return err('Accept the adult beta and privacy conditions.');
    if(testEmailHash&&await digest(email)!==testEmailHash)return json({ok:true,message:'If the email and account details are eligible, a one-time link will arrive shortly.'});
    const raw=random(),tokenHash=await digest(raw);
-   const start=await store({op:'emailStart',kind,username:d.username,emailHash:await digest(email),tokenHash,ipHash:await digest(req.headers.get('CF-Connecting-IP')||'unknown'),betaIds});
+   const start=await store({op:'emailStart',kind,username:d.username,emailHash:await digest(email),tokenHash,ipHash:await digest(req.headers.get('CF-Connecting-IP')||'unknown'),betaIds,testEmailHash});
    if(!start.ok)return start;
    if((await start.json()).send){
     const url=u.origin+'/social#emailAccess='+raw;
     const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),10000);
     try{
      const sent=await sourceFetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY.trim(),'Content-Type':'application/json'},body:JSON.stringify({from:authMode==='test'?'ASTER <onboarding@resend.dev>':env.AUTH_FROM_EMAIL,to:[email],subject:'Your ASTER sign-in link',text:'Use this one-time link within 15 minutes to access ASTER. Do not forward it. If you did not request this, ignore it.\n\n'+url}),redirect:'manual',signal:controller.signal});
-     if(!sent.ok){const status=sent.status;console.warn('ASTER email provider rejected request',status);return err(authMode==='test'?'Email test failed (Resend HTTP '+status+'). Check API key permissions and the Resend logs.':'Email delivery unavailable. Try again later.',503);}
+     if(!sent.ok){const status=sent.status;if(testEmailHash&&status>=400&&status<500&&status!==429){try{await store({op:'emailRejected',tokenHash,testEmailHash});}catch{}}console.warn('ASTER email provider rejected request',status);return err(authMode==='test'?'Email test failed (Resend HTTP '+status+'). Check API key permissions and the Resend logs.':'Email delivery unavailable. Try again later.',503);}
     }catch{console.warn('ASTER email transport failed');return err(authMode==='test'?'Email test failed before a provider response. Check Worker connectivity and retry.':'Email delivery unavailable. Try again later.',503);}finally{clearTimeout(timer);}
 
    }
