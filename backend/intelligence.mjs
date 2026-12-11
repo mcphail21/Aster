@@ -7,7 +7,7 @@ const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const clean=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
 const DAY=86400000;
 const key=id=>'intelligence:v1:'+id;
-const defaultState=()=>({planner:false,memory:true,proactive:false,notes:[]});
+const defaultState=()=>({planner:false,memory:true,proactive:true,notes:[]});
 const words=s=>new Set((s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[]).filter(w=>!['the','and','what','how','for','with','this','that','about','from','have','please','could','would','you','are','can'].includes(w)));
 export function retrieveMemory(notes,query,limit=5){const q=words(query);return notes.map(note=>({note,score:[...words(note.title+' '+note.text)].filter(w=>q.has(w)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.note.updated-a.note.updated).slice(0,limit).map(x=>({title:x.note.title,text:x.note.text}));}
 export function routeQuestion(text,mode='auto'){
@@ -76,9 +76,9 @@ function sameMembers(a,b){return a.length===b.length&&a.every(x=>b.includes(x));
 function syncView(s,g,id){const current=sameMembers(s.members,g.members)&&(s.epoch??0)===(g.aiEpoch||0);const responses=current?s.responses:{};const count=Object.keys(responses).length;return {id:s.id,title:s.title,slots:s.slots.map((slot,i)=>({...slot,available:Object.values(responses).filter(a=>a.includes(i)).length})),responded:count,total:g.members.length,myChoices:Object.hasOwn(responses,id)?responses[id]:null,stale:!current,own:s.owner===id};}
 export async function intelligenceStore(tx,b,p,now){
  const d=b.data||{},id=p.id,active=b.active||[],k=key(id),state=await tx.get(k)||defaultState();
- if(b.op==='intelligenceState')return json({...state,proactive:state.proactive===true});
- if(b.op==='intelligenceSettings'){if(typeof d.planner!=='boolean'||typeof d.memory!=='boolean')return err('Choose permissions.');if(d.proactive!==undefined&&typeof d.proactive!=='boolean')return err('Choose reminder permission.');state.planner=d.planner;state.memory=d.memory;state.proactive=state.planner&&(d.proactive===undefined?state.proactive===true:d.proactive===true);await tx.put(k,state);return json(state);}
- if(b.op==='intelligenceProactive'){if(!state.planner||state.proactive!==true)return json({enabled:false,overdue:0,today:0,events:0,items:[]});const tasks=await tx.get('planner:'+id)||[];const visible=await schedule(tx,p,active);return json({enabled:true,...proactiveItems(tasks,visible.events,now,safeZone(d.zone))});}
+ if(b.op==='intelligenceState')return json({...state,proactive:state.proactive!==false});
+ if(b.op==='intelligenceSettings'){if(typeof d.planner!=='boolean'||typeof d.memory!=='boolean')return err('Choose permissions.');if(d.proactive!==undefined&&typeof d.proactive!=='boolean')return err('Choose reminder permission.');state.planner=d.planner;state.memory=d.memory;state.proactive=d.proactive===undefined?state.proactive!==false:d.proactive;await tx.put(k,state);return json(state);}
+ if(b.op==='intelligenceProactive'){if(state.proactive===false)return json({enabled:false,overdue:0,today:0,events:0,items:[]});const tasks=await tx.get('planner:'+id)||[];const visible=await schedule(tx,p,active);return json({enabled:true,...proactiveItems(tasks,visible.events,now,safeZone(d.zone))});}
  if(b.op==='intelligenceRemember'){if(typeof d.title!=='string'||typeof d.text!=='string'||!d.title.trim()||!d.text.trim()||d.title.length>80||d.text.length>500)return err('Enter a title and note (maximum 80 and 500 characters).');const existing=d.note?state.notes.find(n=>n.id===d.note):null;if(d.note&&!existing)return err('Memory not found.',404);if(!existing&&state.notes.length>=20)return err('Memory limit reached. Remove an old note first.',429);const note={id:existing?.id||b.random,title:clean(d.title,80),text:clean(d.text,500),updated:now};state.notes=state.notes.filter(n=>n.id!==note.id);state.notes.unshift(note);await tx.put(k,state);return json(state);}
  if(b.op==='intelligenceForget'){if(!state.notes.some(n=>n.id===d.note))return err('Memory not found.',404);state.notes=state.notes.filter(n=>n.id!==d.note);await tx.put(k,state);return json(state);}
  if(b.op==='intelligenceContext'){ // internal-only, never exposed directly by the HTTP allowlist
@@ -107,6 +107,6 @@ export async function intelligenceStore(tx,b,p,now){
  }
  return err('Unknown intelligence action.',404);
 }
-export async function intelligenceAccountData(tx,id){const state=await tx.get(key(id))||defaultState(),polls=[];for(const [k,s] of await tx.list({prefix:'sync:v1:'})){const g=await tx.get('g:'+k.slice('sync:v1:'.length));if(g?.members.includes(id)&&sameMembers(s.members,g.members)&&(s.epoch??0)===(g.aiEpoch||0)&&Object.hasOwn(s.responses,id))polls.push({group:g.id,proposal:s.id,choices:s.responses[id]});}return {state,polls};}
+export async function intelligenceAccountData(tx,id){const state=await tx.get(key(id))||defaultState(),polls=[];for(const [k,s] of await tx.list({prefix:'sync:v1:'})){const g=await tx.get('g:'+k.slice('sync:v1:'.length));if(g?.members.includes(id)&&sameMembers(s.members,g.members)&&(s.epoch??0)===(g.aiEpoch||0)&&Object.hasOwn(s.responses,id))polls.push({group:g.id,proposal:s.id,choices:s.responses[id]});}return {state:{...state,proactive:state.proactive!==false},polls};}
 export async function eraseIntelligenceAccount(tx,id){await tx.delete(key(id));for(const [k,s] of await tx.list({prefix:'sync:v1:'}))if(s.members.includes(id))await tx.delete(k);}
-export async function eraseIntelligenceMemory(tx,id){await tx.delete(key(id));}
+export async function eraseIntelligenceMemory(tx,id){const old=await tx.get(key(id));await tx.put(key(id),{...defaultState(),proactive:old?.proactive!==false});}
