@@ -28,14 +28,14 @@ async function schedule(tx,p,active,privateOnly=false){
   if(e.cancelled||!(e.owner===p.id||e.responses?.[p.id]==='attend'||e.responses?.[p.id]==='maybe'))continue;
   if(await eventVisible(tx,e,p,active))events.push({title:e.title,start:e.start,end:e.end,status:e.owner===p.id?'attend':e.responses[p.id],place:e.place||''});
  }
- return {tasks:tasks.filter(t=>!t.done).map(t=>({title:t.title,due:t.due})),events:events.sort((a,b)=>a.start-b.start)};
+ return {tasks:tasks.filter(t=>!t.done).map(t=>({title:t.title,due:t.due,...(t.dateOnly?{dateOnly:true}:{})})),events:events.sort((a,b)=>a.start-b.start)};
 }
 function range(schedule,period,now,zone){
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);const part=k=>Number(today.find(x=>x.type===k).value);const target=period==='tomorrow'?dayKey(Date.UTC(part('year'),part('month')-1,part('day')+1,12),'UTC'):dayKey(now,zone);
  const match=t=>period==='upcoming'?t>=now&&t<=now+7*DAY:dayKey(t,zone)===target;
  return {events:schedule.events.filter(e=>match(e.start)||period==='today'&&e.start<=now&&e.end>=now).slice(0,15),tasks:schedule.tasks.filter(t=>t.due!==null&&match(t.due)).slice(0,15),undated:period==='upcoming'?schedule.tasks.filter(t=>t.due===null).slice(0,10):[]};
 }
-export function plannerAnswer(data,period,zone){const lines=['Your ASTER Planner '+(period==='upcoming'?'for the next 7 days':period)+' ('+zone+'):'];for(const e of data.events)lines.push('- '+e.title+' — '+dateLabel(e.start,zone)+(e.place?' · '+e.place:'')+(e.status==='maybe'?' (tentative)':''));for(const t of data.tasks)lines.push('- Task: '+t.title+' — '+dateLabel(t.due,zone));for(const t of data.undated)lines.push('- Task: '+t.title+' (no due date)');if(lines.length===1)lines.push('No matching events or unfinished tasks are recorded.');lines.push('This uses your ASTER Planner only, not external calendars.');return lines.join('\n').slice(0,3900);}
+export function plannerAnswer(data,period,zone){const lines=['Your ASTER Planner '+(period==='upcoming'?'for the next 7 days':period)+' ('+zone+'):'];for(const e of data.events)lines.push('- '+e.title+' — '+dateLabel(e.start,zone)+(e.place?' · '+e.place:'')+(e.status==='maybe'?' (tentative)':''));for(const t of data.tasks)lines.push('- Task: '+t.title+' — '+(t.dateOnly?new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',day:'numeric',month:'short'}).format(t.due):dateLabel(t.due,zone)));for(const t of data.undated)lines.push('- Task: '+t.title+' (no due date)');if(lines.length===1)lines.push('No matching events or unfinished tasks are recorded.');lines.push('This uses your ASTER Planner only, not external calendars.');return lines.join('\n').slice(0,3900);}
 async function groupAccess(tx,b,p){if(!hex(b.data?.group))return null;const g=await tx.get('g:'+b.data.group);if(!g?.members.includes(p.id)||!g.members.every(id=>b.active.includes(id)))return null;for(const id of g.members){const q=await tx.get('p:'+id);if(!q||q.deleted||(q.blocked||[]).includes(p.id)||(p.blocked||[]).includes(id))return null;}return g;}
 const syncKey=id=>'sync:v1:'+id;
 function sameMembers(a,b){return a.length===b.length&&a.every(x=>b.includes(x));}
@@ -57,7 +57,7 @@ export async function intelligenceStore(tx,b,p,now){
   return json(result);
  }
  if(b.op==='intelligencePlanner'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(!['today','tomorrow','upcoming'].includes(d.period))return err('Choose a time period.');const zone=safeZone(d.zone);return json({text:plannerAnswer(range(await schedule(tx,p,active),d.period,now,zone),d.period,zone),local:true});}
- if(b.op==='intelligenceTask'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(d.confirm!==true)return err('Confirm the task before saving.');return accountStore(tx,{...b,op:'plannerAdd',data:{title:d.title,due:d.due}},p,now);}
+ if(b.op==='intelligenceTask'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(d.confirm!==true)return err('Confirm the task before saving.');return accountStore(tx,{...b,op:'plannerAdd',data:{title:d.title,due:d.due,dateOnly:d.dateOnly}},p,now);}
  if(b.op.startsWith('sync')){
   const g=await groupAccess(tx,b,p);if(!g)return err('Group unavailable.',404);const sk=syncKey(g.id);let s=await tx.get(sk);
   if(b.op==='syncList')return json({owner:g.owner===id,proposal:s&&s.slots.some(x=>x.end>now)?syncView(s,g,id):null});
