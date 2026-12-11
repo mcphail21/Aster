@@ -1,0 +1,70 @@
+// V28 intelligence: account-scoped context and consent; no provider calls in this module.
+import {eventVisible} from './events.mjs';
+import {accountStore} from './account.mjs';
+const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+const err=(error,status=400)=>json({error},status);
+const hex=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
+const clean=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
+const DAY=86400000;
+const key=id=>'intelligence:v1:'+id;
+const defaultState=()=>({planner:false,memory:true,notes:[]});
+const words=s=>new Set((s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[]).filter(w=>!['the','and','what','how','for','with','this','that','about','from','have','please','could','would','you','are','can'].includes(w)));
+export function retrieveMemory(notes,query,limit=5){const q=words(query);return notes.map(note=>({note,score:[...words(note.title+' '+note.text)].filter(w=>q.has(w)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.note.updated-a.note.updated).slice(0,limit).map(x=>({title:x.note.title,text:x.note.text}));}
+export function routeQuestion(text,mode='auto'){
+ if(mode==='quick')return {route:'free-quick',maxTokens:350};
+ if(mode==='deep'||/\b(?:compare|analyse|analyze|evaluate|explain in detail|step by step|research|pros and cons)\b/i.test(text))return {route:'free-detailed',maxTokens:1200};
+ return {route:'free-standard',maxTokens:700};
+}
+export function plannerIntent(text){const q=text.trim().replace(/[?!.\s]+$/g,'');const m=q.match(/^(?:what(?:'s| is| have i got| do i have| am i doing| have i planned)|show me|show|list|check|tell me|tell me about|do i have (?:anything|any plans|any events))\s+(?:my\s+|on\s+|planned\s+|in my planner\s+)*(?:(?:schedule|calendar|planner|plans|events|tasks|appointments)(?:\s+(?:for|on|this))?\s*)?(today|tomorrow|this week|next 7 days|upcoming)?$/i);if(!m)return null;return /tomorrow/i.test(q)?'tomorrow':/today/i.test(q)?'today':'upcoming';}
+export function safeZone(value){try{if(typeof value!=='string'||value.length>80)return 'UTC';new Intl.DateTimeFormat('en-GB',{timeZone:value}).format();return value;}catch{return 'UTC';}}
+const dayKey=(t,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(t);
+const dateLabel=(t,zone)=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t);
+async function schedule(tx,p,active){
+ const tasks=await tx.get('planner:'+p.id)||[],events=[];
+ for(const [,e] of await tx.list({prefix:'event:v1:'})){
+  if(e.cancelled||!(e.owner===p.id||e.responses?.[p.id]==='attend'||e.responses?.[p.id]==='maybe'))continue;
+  if(await eventVisible(tx,e,p,active))events.push({title:e.title,start:e.start,end:e.end,status:e.owner===p.id?'attend':e.responses[p.id],place:e.place||''});
+ }
+ return {tasks:tasks.filter(t=>!t.done).map(t=>({title:t.title,due:t.due})),events:events.sort((a,b)=>a.start-b.start)};
+}
+function range(schedule,period,now,zone){
+ const target=dayKey(now+(period==='tomorrow'?DAY:0),zone);
+ const match=t=>period==='upcoming'?t>=now&&t<=now+7*DAY:dayKey(t,zone)===target;
+ return {events:schedule.events.filter(e=>match(e.start)||period==='today'&&e.start<=now&&e.end>=now).slice(0,15),tasks:schedule.tasks.filter(t=>t.due!==null&&match(t.due)).slice(0,15),undated:period==='upcoming'?schedule.tasks.filter(t=>t.due===null).slice(0,10):[]};
+}
+export function plannerAnswer(data,period,zone){const lines=['Your ASTER Planner '+(period==='upcoming'?'for the next 7 days':period)+' ('+zone+'):'];for(const e of data.events)lines.push('- '+e.title+' — '+dateLabel(e.start,zone)+(e.place?' · '+e.place:'')+(e.status==='maybe'?' (tentative)':''));for(const t of data.tasks)lines.push('- Task: '+t.title+' — '+dateLabel(t.due,zone));for(const t of data.undated)lines.push('- Task: '+t.title+' (no due date)');if(lines.length===1)lines.push('No matching events or unfinished tasks are recorded.');lines.push('This uses your ASTER Planner only, not external calendars.');return lines.join('\n').slice(0,3900);}
+async function groupAccess(tx,b,p){if(!hex(b.data?.group))return null;const g=await tx.get('g:'+b.data.group);if(!g?.members.includes(p.id)||!g.members.every(id=>b.active.includes(id)))return null;for(const id of g.members){const q=await tx.get('p:'+id);if(!q||q.deleted||(q.blocked||[]).includes(p.id)||(p.blocked||[]).includes(id))return null;}return g;}
+const syncKey=id=>'sync:v1:'+id;
+function sameMembers(a,b){return a.length===b.length&&a.every(x=>b.includes(x));}
+function syncView(s,g,id){const current=sameMembers(s.members,g.members)&&(s.epoch??0)===(g.aiEpoch||0);const responses=current?s.responses:{};const count=Object.keys(responses).length;return {id:s.id,title:s.title,slots:s.slots.map((slot,i)=>({...slot,available:Object.values(responses).filter(a=>a.includes(i)).length})),responded:count,total:g.members.length,myChoices:responses[id]||null,stale:!current,own:s.owner===id};}
+export async function intelligenceStore(tx,b,p,now){
+ const d=b.data||{},id=p.id,active=b.active||[],k=key(id),state=await tx.get(k)||defaultState();
+ if(b.op==='intelligenceState')return json(state);
+ if(b.op==='intelligenceSettings'){if(typeof d.planner!=='boolean'||typeof d.memory!=='boolean')return err('Choose permissions.');state.planner=d.planner;state.memory=d.memory;await tx.put(k,state);return json(state);}
+ if(b.op==='intelligenceRemember'){if(typeof d.title!=='string'||typeof d.text!=='string'||!d.title.trim()||!d.text.trim()||d.title.length>80||d.text.length>500)return err('Enter a title and note (maximum 80 and 500 characters).');const existing=d.note?state.notes.find(n=>n.id===d.note):null;if(d.note&&!existing)return err('Memory not found.',404);if(!existing&&state.notes.length>=20)return err('Memory limit reached. Remove an old note first.',429);const note={id:existing?.id||b.random,title:clean(d.title,80),text:clean(d.text,500),updated:now};state.notes=state.notes.filter(n=>n.id!==note.id);state.notes.unshift(note);await tx.put(k,state);return json(state);}
+ if(b.op==='intelligenceForget'){if(!state.notes.some(n=>n.id===d.note))return err('Memory not found.',404);state.notes=state.notes.filter(n=>n.id!==d.note);await tx.put(k,state);return json(state);}
+ if(b.op==='intelligenceContext'){ // internal-only, never exposed directly by the HTTP allowlist
+  const query=clean(d.text,2000),period=plannerIntent(query),zone=safeZone(d.zone);
+  const result={memoryAllowed:state.memory,notes:state.memory?retrieveMemory(state.notes,query):[],planner:null,localAnswer:null};
+  if(d.plannerContext===true&&!state.planner)return err('Enable Planner access in AI settings first.',403);
+  if(state.planner&&(period||d.plannerContext===true)){const data=range(await schedule(tx,p,active),period||'upcoming',now,zone);if(period)result.localAnswer=plannerAnswer(data,period,zone);else result.planner={...data,zone,window:'next seven days'};}
+  return json(result);
+ }
+ if(b.op==='intelligencePlanner'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(!['today','tomorrow','upcoming'].includes(d.period))return err('Choose a time period.');const zone=safeZone(d.zone);return json({text:plannerAnswer(range(await schedule(tx,p,active),d.period,now,zone),d.period,zone),local:true});}
+ if(b.op==='intelligenceTask'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(d.confirm!==true)return err('Confirm the task before saving.');return accountStore(tx,{...b,op:'plannerAdd',data:{title:d.title,due:d.due}},p,now);}
+ if(b.op.startsWith('sync')){
+  const g=await groupAccess(tx,b,p);if(!g)return err('Group unavailable.',404);const sk=syncKey(g.id);let s=await tx.get(sk);
+  if(b.op==='syncList')return json({proposal:s&&s.slots.some(x=>x.end>now)?syncView(s,g,id):null});
+  if(b.op==='syncCreate'){if(g.owner!==id)return err('Only the group owner can start a scheduling poll.',403);if(!clean(d.title,80)||typeof d.title!=='string'||d.title.length>80||!Array.isArray(d.slots)||d.slots.length<2||d.slots.length>5||d.slots.some(x=>!x||!Number.isSafeInteger(x.start)||!Number.isSafeInteger(x.end)||x.start<=now||x.start>now+90*DAY||x.end<=x.start||x.end-x.start>DAY)||new Set(d.slots.map(x=>x.start)).size!==d.slots.length)return err('Enter a title and 2–5 distinct future time options (within 90 days).');if(s&&s.slots.some(x=>x.end>now)&&sameMembers(s.members,g.members)&&(s.epoch??0)===(g.aiEpoch||0))return err('Close the existing scheduling poll first.',409);s={id:b.random,title:clean(d.title,80),owner:id,members:[...g.members],epoch:g.aiEpoch||0,slots:d.slots.map(x=>({start:x.start,end:x.end})),responses:{}};await tx.put(sk,s);return json({proposal:syncView(s,g,id)});}
+  if(!s||s.id!==d.proposal)return err('Scheduling poll unavailable.',404);
+  if(b.op==='syncClose'){if(g.owner!==id)return err('Only the group owner can close this poll.',403);await tx.delete(sk);return json({ok:true});}
+  if(!sameMembers(s.members,g.members)||(s.epoch??0)!==(g.aiEpoch||0)||!s.slots.some(x=>x.end>now))return err('Group membership or permissions changed. Start a new poll.',409);
+  if(b.op==='syncCheck'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);const data=await schedule(tx,p,active);return json({conflicts:s.slots.map(slot=>data.events.some(e=>e.start<slot.end&&e.end>slot.start))});}
+  if(b.op==='syncVote'){if(d.confirm!==true||!Array.isArray(d.choices)||d.choices.some(x=>!Number.isInteger(x)||x<0||x>=s.slots.length||s.slots[x].start<=now))return err('Confirm which times you are available.');s.responses[id]=[...new Set(d.choices)];await tx.put(sk,s);return json({proposal:syncView(s,g,id)});}
+  if(b.op==='syncWithdraw'){delete s.responses[id];await tx.put(sk,s);return json({proposal:syncView(s,g,id)});}
+ }
+ return err('Unknown intelligence action.',404);
+}
+export async function intelligenceAccountData(tx,id){const state=await tx.get(key(id))||defaultState(),polls=[];for(const [k,s] of await tx.list({prefix:'sync:v1:'})){const g=await tx.get('g:'+k.slice('sync:v1:'.length));if(g?.members.includes(id)&&sameMembers(s.members,g.members)&&(s.epoch??0)===(g.aiEpoch||0)&&Object.hasOwn(s.responses,id))polls.push({group:g.id,proposal:s.id,choices:s.responses[id]});}return {state,polls};}
+export async function eraseIntelligenceAccount(tx,id){await tx.delete(key(id));for(const [k,s] of await tx.list({prefix:'sync:v1:'}))if(s.members.includes(id))await tx.delete(k);}
+export async function eraseIntelligenceMemory(tx,id){await tx.delete(key(id));}
