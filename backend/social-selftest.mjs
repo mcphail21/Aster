@@ -269,7 +269,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V26'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V27'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -610,7 +610,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V26\.1 COMMUNITY &amp; BUSINESS/);
+assert.match(html,/V27 · REFINEMENT/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -716,4 +716,30 @@ eq((await call('pageRole',{page:publicPage.id,user:'friend',role:'admin'},ownerC
 eq((await call('pageDetails',{page:publicPage.id,rules:'Updated rules'},eventFriend)).status,200);
 eq((await call('feedDelete',{post:pinnedPost.body.post.id},eventFriend)).status,200);
 assert.match(html,/id="feedPreferencesForm"/);assert.match(html,/id="loadVerification"/);assert.match(html,/data-feed="local"/);assert.match(html,/data-feed="custom"/);
+// V27: independent AI page, accessible mobile navigation, group list and modal.
+assert.match(html,/class="chrome-nav refine-nav"/);
+assert.match(html,/id="personal" class="atlas-home" hidden/);
+assert.match(html,/id="personalScroll"/);
+assert.match(html,/id="groupListView" hidden/);
+assert.match(html,/id="profileSettings"/);
+assert.match(html,/id="textEntryDialog"/);
+assert.match(html,/id="composePost"/);
+assert.match(html,/id="homePlanSummary"/);
+eq(html.includes('id="moreNav"'),false);eq(html.includes('id="openPlans"'),false);
+eq(html.includes('aria-label="Open advanced AI for attachments"'),false);
+eq(rendered.includes('prompt('),false);
+const navHtml=html.slice(html.indexOf('<nav class="chrome-nav refine-nav"'),html.indexOf('</nav>',html.indexOf('<nav class="chrome-nav refine-nav"')));
+eq([...navHtml.matchAll(/data-tab="([^"]+)"/g)].map(m=>m[1]).join(','),'home,feed,personal,inbox,profile');
+const homeHtml=html.slice(html.indexOf('<section id="home"'),html.indexOf('<section id="personal"'));
+eq(homeHtml.includes('id="personalForm"'),false);eq(homeHtml.includes('id="homeAsk"'),true);
+const uiIds=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);eq(new Set(uiIds).size,uiIds.length);
+for(const m of rendered.matchAll(/\$\("([^"]+)"\)/g))assert.ok(uiIds.includes(m[1]),'Missing element '+m[1]);
+const showSource=rendered.slice(rendered.indexOf('function show(t)'),rendered.indexOf('let textEntryResolve'));
+const nodes=new Map(),classes=new Set(),tabs=['home','feed','personal','inbox','profile'].map(tab=>({dataset:{tab},setAttribute(k,v){this[k]=v;}}));
+const element=id=>{if(!nodes.has(id))nodes.set(id,{hidden:false,value:'',replaceChildren(){}});return nodes.get(id);};
+const doc={body:{dataset:{},classList:{toggle(k,v){if(v)classes.add(k);else classes.delete(k);}}},querySelectorAll:()=>tabs};
+const navShow=new Function('$','document','closeGroupSettings','let current=null,dmPeer=null,tab="home",epoch=0;'+showSource+';return show;')(element,doc,()=>{});
+navShow('personal');eq(element('personal').hidden,false);eq(element('home').hidden,true);eq(classes.has('refine-ai'),true);eq(tabs[2]['aria-pressed'],'true');
+navShow('groups');eq(element('groups').hidden,false);eq(element('personal').hidden,true);eq(tabs[3]['aria-pressed'],'true');
+navShow('home');eq(classes.has('refine-home'),true);eq(tabs[0]['aria-pressed'],'true');
 Date.now=clock;console.log('Social beta checks passed: '+n);
