@@ -68,7 +68,11 @@ const reportsBefore=(await call('reports',{},a)).body.reports;for(const r of rep
 eq((await call('feedCreate',{text:'Private profile should not publish'},b)).status,403);
 eq((await call('feedCreate',{text:'Hello from ASTER'},'')).status,401);
 eq((await call('profileSave',{name:'Friend',bio:'',links:[],visible:true},b)).status,200);
-const published=await call('feedCreate',{text:'Hello from ASTER'},a);eq(published.status,200);const post=published.body.post.id;
+const postToken='a'.repeat(32),postData={text:'Hello from ASTER',requestId:postToken};
+const published=await call('feedCreate',postData,a);eq(published.status,200);const post=published.body.post.id;
+const postRetry=await call('feedCreate',postData,a);eq(postRetry.status,200);eq(postRetry.body.duplicate,true);eq(postRetry.body.post.id,post);
+eq((await call('feedCreate',{...postData,text:'Different content'},a)).status,409);
+eq((await call('feedCreate',{...postData,requestId:'bad'},a)).status,400);
 eq((await call('feedList',{mode:'discover'},b)).body.posts[0].text,'Hello from ASTER');
 eq((await call('feedList',{mode:'following'},b)).body.posts.length,0);
 eq((await call('profileFollow',{username:'owner',follow:true},b)).status,200);
@@ -104,7 +108,11 @@ eq((await call('read',{group:g.id},b)).status,404);
 eq((await call('join',{invite:g.invite},b)).status,200);
 eq((await call('mode',{group:g.id,mode:'Banter'},b)).status,403);
 eq((await call('mode',{group:g.id,mode:'Banter'},a)).status,200);
-eq((await call('send',{group:g.id,text:'Private group message'},b)).status,200);
+const groupPayload={group:g.id,text:'Private group message',requestId:'b'.repeat(32)};
+eq((await call('send',groupPayload,b)).status,200);
+eq((await call('send',groupPayload,b)).body.duplicate,true);
+eq((await call('send',{...groupPayload,text:'Different content'},b)).status,409);
+eq((await call('read',{group:g.id},b)).body.messages.filter(m=>m.text===groupPayload.text).length,1);
 eq((await call('read',{group:g.id},a)).body.messages[0].text,'Private group message');
 eq((await call('read',{group:g.id},c)).status,404);
 eq((await call('ask',{group:g.id,text:'Tell a joke',consent:false},a)).status,400);
@@ -417,7 +425,11 @@ eq((await call('friendRequest',{username:'other'},ownerCookie)).status,200);
 const requestNotice=(await call('notifications',{},otherCookie)).body.notifications.find(x=>x.kind==='friendRequest'&&x.from==='owner');eq(!!requestNotice,true);
 eq((await call('friendAccept',{username:'owner'},otherCookie)).status,200);
 eq((await call('notifications',{},ownerCookie)).body.notifications.some(x=>x.kind==='friendAccepted'&&x.from==='other'),true);
-eq((await call('dmSend',{username:'other',text:'PRIVATE_DIRECT_MARKER'},ownerCookie)).status,200);
+const dmPayload={username:'other',text:'PRIVATE_DIRECT_MARKER',requestId:'c'.repeat(32)};
+eq((await call('dmSend',dmPayload,ownerCookie)).status,200);
+eq((await call('dmSend',dmPayload,ownerCookie)).body.duplicate,true);
+eq((await call('dmSend',{...dmPayload,text:'Different content'},ownerCookie)).status,409);
+eq((await call('dmSend',{...dmPayload,requestId:'bad'},ownerCookie)).status,400);
 eq((await call('dmSend',{username:'other',text:'Rate limit'},ownerCookie)).status,429);
 eq((await call('dmRead',{username:'owner'},friendCookie)).status,404);
 eq((await call('dmList',{},otherCookie)).body.threads.find(x=>x.username==='owner').unread,1);
@@ -628,7 +640,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V30\.4\.1 · PROACTIVE INTELLIGENCE/);
+assert.match(html,/V30\.5 · RELIABILITY/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -882,7 +894,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V30.4.1 · PROACTIVE INTELLIGENCE'),true);
+eq(html.includes('V30.5 · RELIABILITY'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
@@ -1051,5 +1063,17 @@ eq((await call('intelligenceState',{},ownerCookie)).body.proactive,false);
 const disabled=await call('intelligenceProactive',{},ownerCookie);eq(disabled.body.enabled,false);eq(disabled.body.items.length,0);
 eq(sent.length,before);
 eq(html.includes('id="intelligenceProactiveAllowed"'),true);eq(html.includes('id="plannerRepeat"'),true);eq(html.includes('id="proactiveHome"'),true);
+}
+// Client retry sends the same authenticated payload after a lost response.
+{
+const apiSource=rendered.slice(rendered.indexOf('const pendingSubmissions=new Map();'),rendered.indexOf('let actionVersion=0;'));
+let attempts=[],fail=true;
+const simulated=async(url,opts)=>{attempts.push(JSON.parse(opts.body));if(fail){fail=false;throw Error('Lost response');}return new Response(JSON.stringify({ok:true}));};
+const client=new Function('fetch','crypto','let me={username:"tester"};'+apiSource+';return {api,clearPendingSubmissions};')(simulated,crypto);
+eq((await client.api('dmSend',{username:'friend',text:'test'})).ok,true);
+eq(attempts.length,2);eq(attempts[0].requestId,attempts[1].requestId);
+await client.api('dmSend',{username:'friend',text:'test'});
+eq(attempts[2].requestId!==attempts[0].requestId,true);
+eq(html.includes('Post published. Feed refresh failed'),true);
 }
 Date.now=clock;console.log('Social beta checks passed: '+n);
