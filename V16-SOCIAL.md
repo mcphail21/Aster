@@ -7,3 +7,8 @@ Source implementation, not public launch. Open https://aster-beta.micky-mcphail2
 - Referrals track first-login attribution only. No automatic discounts, payments, subscriptions or entitlements. Proposed Premium £9.99, subject to unit economics, billing integration, consumer protections and app review.
 - Before adding users: review actual live behavior, storage/privacy notices, account deletion, consent, abuse rate limits, moderation and owner authentication, retention, platform terms and budget. No public signups until these gates pass. No secrets in repo.
 - Tests: node backend/social-selftest.mjs; mocked storage and inference, not a Cloudflare live test. Existing CI preserved.
+
+## V16.2: invitations and friends
+- Group owner uses Share invite link or Show QR code. Links put the random group token in a URL fragment; the QR is generated inside ASTER using the vendored MIT-licensed QR Code Generator by Kazuhiko Arase. No external QR service sees it. Opening a link pre-fills the join form; the recipient explicitly accepts after signing into their own approved beta account.
+- Friends can find already registered, active beta users by exact, case-sensitive username (their configured account ID). Requests must be accepted; owners can invite accepted friends directly. Friends can accept or decline group invitations. Revoking group links invalidates outstanding direct invites; blocking removes friendship and requests. Not a public directory or public signup.
+- Still requires separate beta passwords for each tester. No App Store payments or open registration. Automated tests use mock storage and AI; verify QR scanning and live deployment on devices.

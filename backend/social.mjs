@@ -1,4 +1,5 @@
 // ASTER V16 closed adult beta. No payment, open registration or background AI.
+import qrcode from './vendor/qrcode.mjs';
 const DAY=86400000, TTL=30*DAY, COOKIE='__Host-aster_session';
 const modes=['Neutral','Banter','Thoughtful','Intellectual','Debate','Professional'];
 const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -32,9 +33,46 @@ export async function socialStore(storage,request){
   const id=session.id,p=await get('p:'+id);if(!p)return err('Account unavailable.',401);
   const d=b.data||{};
   if(b.op==='logout'){await del('s:'+b.hash);p.sessions=p.sessions.filter(h=>h!==b.hash);await put('p:'+id,p);return json({ok:true});}
-  if(b.op==='me')return json({name:p.name,referral:p.referral,referred:!!p.referredBy,plan:'free',blocked:p.blocked||[],moderator:id==='owner'});
+  if(b.op==='me')return json({username:id,name:p.name,referral:p.referral,referred:!!p.referredBy,plan:'free',blocked:p.blocked||[],moderator:id==='owner'});
   if(b.op==='profile'){const name=clean(d.name,40);if(!name)return err('Enter a display name.');p.name=name;await put('p:'+id,p);return json({ok:true});}
-  if(b.op==='block'){if(!validId(d.user)||d.user===id||!await get('p:'+d.user))return err('Invalid user.');const set=new Set(p.blocked||[]);d.undo===true?set.delete(d.user):set.add(d.user);p.blocked=[...set].slice(0,50);await put('p:'+id,p);return json({ok:true});}
+  const contact=async x=>validId(x)&&x!==id&&b.active?.includes(x)?await get('p:'+x):null;
+  const related=(a,c)=>!(a.blocked||[]).includes(c.id)&&!(c.blocked||[]).includes(a.id);
+  const mutual=(a,c)=>(a.friends||[]).includes(c.id)&&(c.friends||[]).includes(a.id)&&related(a,c);
+  const rm=(a,k,x)=>{a[k]=(a[k]||[]).filter(y=>y!==x);};
+  if(b.op==='findUser'){const q=await contact(d.username);if(!q||!related(p,q))return err('Account not found.',404);return json({username:q.id,name:q.name,friend:mutual(p,q),requested:(p.outgoing||[]).includes(q.id)});}
+  if(b.op==='friends'){
+   const friends=[],requests=[],outgoing=[],invitations=[];
+   for(const [field,dest] of [['friends',friends],['incoming',requests],['outgoing',outgoing]])for(const x of p[field]||[]){const q=await contact(x);if(q&&related(p,q))dest.push({username:q.id,name:q.name});}
+   for(const inv of p.groupInvites||[]){const g=await get('g:'+inv.group),q=await contact(inv.from);if(g&&q&&g.owner===q.id&&g.invite===inv.version&&mutual(p,q)&&!member(g,id))invitations.push({group:g.id,name:g.name,from:q.name});}
+   return json({friends,requests,outgoing,invitations});
+  }
+  if(['friendRequest','friendAccept','friendDecline','friendRemove'].includes(b.op)){
+   const q=await contact(d.username);if(!q||!related(p,q))return err('Account not found.',404);
+   if(b.op==='friendRequest'){
+    if(mutual(p,q)||(p.outgoing||[]).includes(q.id))return json({ok:true});
+    if((p.incoming||[]).includes(q.id))return err('Accept the existing request instead.');
+    if((p.outgoing||[]).length>=20||(q.incoming||[]).length>=20)return err('Friend request limit reached.',429);
+    p.outgoing=[...(p.outgoing||[]),q.id];q.incoming=[...(q.incoming||[]),id];
+   }else if(b.op==='friendAccept'||b.op==='friendDecline'){
+    if(!(p.incoming||[]).includes(q.id)||!(q.outgoing||[]).includes(id))return err('Request not found.',404);
+    if(b.op==='friendAccept'){
+     if((p.friends||[]).length>=30||(q.friends||[]).length>=30)return err('Friends limit reached.',429);
+     p.friends=[...new Set([...(p.friends||[]),q.id])];q.friends=[...new Set([...(q.friends||[]),id])];
+    }
+    rm(p,'incoming',q.id);rm(q,'outgoing',id);
+   }else{for(const k of ['friends','incoming','outgoing']){rm(p,k,q.id);rm(q,k,id);}p.groupInvites=(p.groupInvites||[]).filter(x=>x.from!==q.id);q.groupInvites=(q.groupInvites||[]).filter(x=>x.from!==id);}
+   await put('p:'+q.id,q);await put('p:'+id,p);return json({ok:true});
+  }
+  if(b.op==='groupAccept'||b.op==='groupDecline'){
+   const inv=(p.groupInvites||[]).find(x=>x.group===d.group);if(!inv)return err('Invitation not found.',404);
+   if(b.op==='groupAccept'){
+    const g=await get('g:'+inv.group),q=await contact(inv.from);
+    if(!g||!q||g.owner!==q.id||g.invite!==inv.version||!mutual(p,q))return err('Invitation expired.',404);
+    if(!member(g,id)){if(g.members.length>=12)return err('Group is full.',429);g.members.push(id);await put('g:'+g.id,g);}
+   }
+   p.groupInvites=(p.groupInvites||[]).filter(x=>x.group!==d.group);await put('p:'+id,p);return json({ok:true});
+  }
+  if(b.op==='block'){if(!validId(d.user)||d.user===id||!await get('p:'+d.user))return err('Invalid user.');const set=new Set(p.blocked||[]);d.undo===true?set.delete(d.user):set.add(d.user);if(set.size>50)return err('Block list full.',429);p.blocked=[...set];if(d.undo!==true){const q=await get('p:'+d.user);for(const k of ['friends','incoming','outgoing']){rm(p,k,q.id);rm(q,k,id);}p.groupInvites=(p.groupInvites||[]).filter(x=>x.from!==q.id);q.groupInvites=(q.groupInvites||[]).filter(x=>x.from!==id);await put('p:'+q.id,q);}await put('p:'+id,p);return json({ok:true});}
   if(b.op==='reports'){if(id!=='owner')return err('Forbidden.',403);return json({reports:await get('reports')||[]});}
   if(b.op==='resolve'){if(id!=='owner')return err('Forbidden.',403);await put('reports',(await get('reports')||[]).filter(x=>x.id!==d.report));return json({ok:true});}
   let ids=await get('groups')||[];
@@ -52,6 +90,15 @@ export async function socialStore(storage,request){
   }
   if(!hex(d.group))return err('Group not found.',404);
   const key='g:'+d.group,g=await get(key);if(!member(g,id))return err('Group not found.',404);
+  if(b.op==='inviteFriend'){
+   if(g.owner!==id)return err('Group owner only.',403);
+   const q=await contact(d.username);if(!q||!mutual(p,q))return err('Choose an accepted friend.',404);
+   if(member(g,q.id))return err('Already a member.');
+   const prior=[];
+   for(const inv of q.groupInvites||[]){if(inv.group===g.id)continue;const old=await get('g:'+inv.group);if(old&&old.invite===inv.version)prior.push(inv);}
+   if(prior.length>=20)return err('Too many pending invitations.',429);
+   q.groupInvites=[...prior,{group:g.id,from:id,version:g.invite}];await put('p:'+q.id,q);return json({ok:true});
+  }
   if(b.op==='read')return json({group:view(g,id),messages:g.messages.filter(m=>!(p.blocked||[]).includes(m.user))});
   if(b.op==='leave'){
    if(g.owner===id){await del('i:'+g.invite);await del(key);await put('groups',ids.filter(x=>x!==g.id));}
@@ -105,7 +152,7 @@ export async function handleSocial(req,env,{codes,identity,ai,html}){
  const hash=await digest(token),lookup=await store({op:'lookup',hash}),session=(await lookup.json()).session;
  const invite=session&&codes.find(x=>x[0]===session.id)?.[1];
  if(!invite||await digest(invite)!==session.stamp)return err('Sign in again.',401);
- const common={id:session.id,hash,stamp:session.stamp,data:d,random:random(),invite:random()};
+ const common={id:session.id,hash,stamp:session.stamp,data:d,random:random(),invite:random(),active:codes.map(x=>x[0])};
  const op=d.op;
  if(op==='logout'){const r=await store({...common,op});if(!r.ok)return r;return json({ok:true},200,{'Set-Cookie':cookie('',0)});}
  if(op==='ask'||op==='personalAI'){
@@ -119,7 +166,8 @@ export async function handleSocial(req,env,{codes,identity,ai,html}){
   if(op==='personalAI')return json({text:answer.text,remaining:answer.remaining});
   const saved=await store({...common,op:'postAI',data:{group:d.group,text:answer.text,question,mode}});if(!saved.ok)return saved;return json({ok:true,remaining:answer.remaining});
  }
- const allowed=['me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
+ if(op==='groupQR'){const r=await store({...common,op:'read'});if(!r.ok)return r;const g=(await r.json()).group;if(!g.owner||!hex(g.invite))return err('Group owner only.',403);const url=u.origin+'/social?view=groups#join='+g.invite;const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount();return json({size:n,rows:Array.from({length:n},(_,y)=>Array.from({length:n},(_,x)=>qr.isDark(y,x)?'1':'0').join(''))});}
+ const allowed=['findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
  if(!allowed.includes(op))return err('Unknown action.',404);
  return store({...common,op});
 }
