@@ -24,7 +24,9 @@ export class Quota {
  async fetch(req){if(new URL(req.url).pathname==='/social')return socialStore(this.ctx.storage,req);const {id,plan,retry}=await req.json();if(typeof id!=='string'||!/^[-a-zA-Z0-9_]{1,32}$/.test(id))return reply({error:'Invalid identity.'},400);const result=await this.ctx.storage.transaction(async tx=>{const r=reserve(await tx.get('quota'),id,Date.now(),plan,retry===true);if(r.ok)await tx.put('quota',r.state);return {ok:r.ok,remaining:r.remaining,reason:r.reason};});return reply(result,result.ok?200:429);}
 }
 export function makeWorker(upstream=fetch,sourceFetch=fetch){async function chatFor(id,body,env,origin='',onDelta=null,cancelSignal=null,route='free-standard'){let payload;try{payload=validate(body);}catch(e){return reply({error:e.message},400,origin);}
-const entitlement=planFor(env,id);
+// Fresh UTC context for all provider calls, including legacy API and research.
+ payload.messages[0].content+=' Current server time (UTC): '+new Date(Date.now()).toISOString()+'. Use the explicitly supplied local timezone context where available.';
+ const entitlement=planFor(env,id);
 const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),35000);const cancel=()=>ctl.abort();if(cancelSignal?.aborted)cancel();else cancelSignal?.addEventListener('abort',cancel,{once:true});
 try{
  for(let attempt=0;attempt<2;attempt++){
