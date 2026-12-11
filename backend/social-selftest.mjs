@@ -359,7 +359,7 @@ eq((await call('read',PG,friendCookie)).body.group.avatar,'');
 eq((await call('groupAvatar',{...PG,avatar:photo},ownerCookie)).status,200);
 eq((await call('list',{},friendCookie)).body.groups.find(g=>g.id===photoGroup.id).avatar,photo);
 eq((await call('leave',PG,ownerCookie)).status,200);
-assert.match(html,/id="groupButtons" class="group-gallery"/);
+assert.match(html,/id="groupButtons" hidden class="group-gallery"/);
 assert.match(html,/id="groupBack"/);
 assert.match(html,/id="groupSettings" hidden/);
 assert.match(html,/<\/details><\/section>\s*<section id="conversation" hidden/);
@@ -738,7 +738,7 @@ assert.match(html,/id="feedPreferencesForm"/);assert.match(html,/id="loadVerific
 assert.match(html,/class="chrome-nav refine-nav"/);
 assert.match(html,/id="personal" class="atlas-home" hidden/);
 assert.match(html,/id="personalScroll"/);
-assert.match(html,/id="groupListView" hidden/);
+assert.match(html,/id="groupListView"><\/div>/);
 assert.match(html,/id="profileSettings"/);
 assert.match(html,/id="textEntryDialog"/);
 assert.match(html,/id="composePost"/);
