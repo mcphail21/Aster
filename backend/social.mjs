@@ -109,23 +109,25 @@ export async function socialStore(storage,request){
   if(['personalState','personalSettings','personalCreate','personalRead','personalDelete','personalForget','personalPrepare','personalSave'].includes(b.op)){
    const key='personal:v1:'+id, state=await get(key)||{mode:'Neutral',memory:[],threads:[]};
    const premium=(b.entitlement||planFor({},id)).plan==='premium', threadLimit=premium?20:5, turnLimit=premium?30:10;
-   const publicState=()=>({mode:state.mode,memory:state.memory,threads:state.threads.map(t=>({id:t.id,title:t.title,updated:t.updated,count:t.turns.length})),threadLimit,turnLimit,memoryLimit:premium?10:3});
+   const publicState=()=>({mode:state.mode,memory:state.memory,threads:state.threads.map(t=>({id:t.id,title:t.title,updated:t.updated,count:t.count??t.turns?.length??0})),threadLimit,turnLimit,memoryLimit:premium?10:3});
    if(b.op==='personalState')return json(publicState());
    if(b.op==='personalSettings'){
     if(!modes.includes(d.mode)||!Array.isArray(d.memory)||d.memory.length>(premium?10:3)||d.memory.some(x=>typeof x!=='string'||!x.trim()||x.length>200))return err('Invalid AI settings or memory limit.');
     state.mode=d.mode;state.memory=d.memory.map(x=>x.trim());await put(key,state);return json(publicState());
    }
-   if(b.op==='personalForget'){await del(key);return json({ok:true});}
+   if(b.op==='personalForget'){for(const t of state.threads)await del(key+':'+t.id);await del(key);return json({ok:true});}
    if(b.op==='personalCreate'){
     if(state.threads.length>=threadLimit)return err('Conversation limit reached. Delete an old conversation first.',429);
     if(!hex(b.random))return err('Invalid conversation.');
     const t={id:b.random,title:'New conversation',updated:now,turns:[],revision:0};
-    state.threads.unshift(t);await put(key,state);return json({thread:t});
+    state.threads.unshift({id:t.id,title:t.title,updated:t.updated,count:0});await put(key+':'+t.id,t);await put(key,state);return json({thread:t});
    }
-   const t=state.threads.find(x=>x.id===d.thread);
-   if(!t)return err('Conversation not found.',404);
+   const meta=state.threads.find(x=>x.id===d.thread);
+   if(!meta)return err('Conversation not found.',404);
+   const threadKey=key+':'+meta.id,t=await get(threadKey)||meta;
+   if(!Array.isArray(t.turns))return err('Conversation unavailable.',409);
    if(b.op==='personalRead')return json({thread:t});
-   if(b.op==='personalDelete'){state.threads=state.threads.filter(x=>x.id!==t.id);await put(key,state);return json({ok:true});}
+   if(b.op==='personalDelete'){state.threads=state.threads.filter(x=>x.id!==t.id);await del(threadKey);await put(key,state);return json({ok:true});}
    if(b.op==='personalPrepare')return json({mode:state.mode,memory:state.memory.slice(0,premium?10:3),turns:t.turns.slice(-4),revision:t.revision||0});
    if(b.op==='personalSave'){
     if(d.revision!==(t.revision||0))return err('Conversation changed on another device. Reload it before continuing.',409);
@@ -133,7 +135,8 @@ export async function socialStore(storage,request){
     if(!t.turns.length)t.title=d.question.trim().slice(0,64);
     t.turns.push({question:d.question.slice(0,2000),answer:d.answer.slice(0,4000),at:now});
     t.turns=t.turns.slice(-turnLimit);t.updated=now;t.revision=(t.revision||0)+1;
-    state.threads.sort((a,b)=>b.updated-a.updated);await put(key,state);return json({thread:t});
+    while(t.turns.length>1&&new TextEncoder().encode(JSON.stringify(t)).length>96000)t.turns.shift();
+    state.threads=state.threads.map(x=>x.id===t.id?{id:t.id,title:t.title,updated:t.updated,count:t.turns.length}:x).sort((a,b)=>b.updated-a.updated);await put(threadKey,t);await put(key,state);return json({thread:t});
    }
   }
   if(b.op==='me')return json({username:id,name:p.name,referral:p.referral,referred:!!p.referredBy,...(b.entitlement||planFor({},id)),blocked:p.blocked||[],moderator:id==='owner'});
