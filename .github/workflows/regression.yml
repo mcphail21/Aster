@@ -15,5 +15,7 @@ jobs:
           persist-credentials: false
       - name: Integrated JavaScript tests
         run: node selftest.mjs
+      - name: Private beta backend tests
+        run: node backend/selftest.mjs
       - name: Python training script syntax
         run: python3 -m py_compile train_lora.py

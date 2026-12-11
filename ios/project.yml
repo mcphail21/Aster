@@ -1,0 +1,26 @@
+name: Aster
+options:
+  bundleIdPrefix: com.mcphail21
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  Aster:
+    type: application
+    platform: iOS
+    sources:
+      - path: Aster
+        excludes:
+          - Info.plist
+    info:
+      path: Aster/Info.plist
+      properties:
+        CFBundleDisplayName: ASTER
+        ASTERBackendURL: ""
+        UILaunchScreen: {}
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.mcphail21.aster.beta
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        SWIFT_VERSION: "5.0"
+        TARGETED_DEVICE_FAMILY: "1"
