@@ -1,3 +1,4 @@
+import {MEMBERSHIP,verifiedMembership,openAIConfig,chooseOpenAI,tokenBound,reserveOpenAI,settleOpenAI,membershipStatus} from './membership.mjs';
 import assert from 'node:assert/strict';
 import {makeWorker,reserve,validate,Quota} from './worker.mjs';
 import {paidConfig,reservePaid,tryPaidFallback} from './paid-model.mjs';
@@ -66,6 +67,28 @@ ck(await tryPaidFallback(args)===null);ck(requests.length===1&&reservations===0)
 limit=1;const answer=await tryPaidFallback(args);ck(answer?.paidFallback===true);ck(reservations===1);ck(requests.at(-1).body.model==='google/gemma-4-31b-it');ck(requests.at(-1).body.provider.max_price.completion===4);ck(requests.at(-1).body.stream===false);
 const content='a'.repeat(13000),event='data: '+JSON.stringify({choices:[{delta:{content}}]})+'\n\n';let emitted='';
 const stream=await readProviderStream(new Response(event),chunk=>emitted+=chunk);ck(stream.text.length===12000&&emitted.length===12000&&stream.finish==='length');
+}
+// V32.2: billing entitlement and budget reservation unit checks, without live API calls.
+{
+const start=Date.UTC(2026,11,25),now=start+86400000,end=start+30*86400000;
+const config={cap:5000000,ownerCap:0,customers:true},record={accountId:'tester',verified:true,status:'active',tier:'premium',subscriptionId:'sub_fixture',periodStart:start,periodEnd:end};
+ck(MEMBERSHIP.free.budgetMicros===0);ck(MEMBERSHIP.premium.pricePence===999);ck(MEMBERSHIP.pro.pricePence===1999);ck(MEMBERSHIP.max.pricePence===3999);
+ck(verifiedMembership(record,'tester',now)==='premium');ck(!verifiedMembership(record,'tester',end));ck(!verifiedMembership({...record,status:'past_due'},'tester',now));ck(!verifiedMembership(record,'other',now));ck(!verifiedMembership({...record,verified:false},'tester',now));ck(!openAIConfig(env,now));
+ck(chooseOpenAI('free','free-quick')===null);ck(chooseOpenAI('premium','free-reasoning')==='gpt-6.1-terra');ck(chooseOpenAI('pro','free-reasoning')==='gpt-6.2-sol');ck(chooseOpenAI('max','free-reasoning')==='gpt-6.3-astra');ck(chooseOpenAI('max','free-vision')===null);
+ck(tokenBound({messages:[{role:'user',content:[{type:'image_url'}]}],max_tokens:32})===null);
+const data=new Map([['membership:verified:tester',record]]);const tx={get:async k=>structuredClone(data.get(k)),put:async(k,v)=>data.set(k,structuredClone(v))};
+const args={id:'tester',route:'free-quick',bound:{input:10000,output:1000},requestId:'a'.repeat(64)};
+ck(await reserveOpenAI(tx,args,now,{...config,customers:false})===null);
+ck(await reserveOpenAI(tx,{...args,id:'other'},now,config)===null);
+const held=await reserveOpenAI(tx,args,now,config);ck(held.model==='gpt-6-luna');ck(held.reservedMicros===4500);
+ck(await reserveOpenAI(tx,args,now,config)===null);
+ck((await membershipStatus(tx,'tester',now,config)).usedMicros===4500);
+ck((await membershipStatus(tx,'tester',start+10*86400000,config)).usedMicros===4500);
+const settlement={id:'tester',requestId:args.requestId,model:held.model,input:1000,output:100,serviceTier:'default'};
+ck(!await settleOpenAI(tx,{...settlement,id:'other'}));ck(!await settleOpenAI(tx,{...settlement,serviceTier:'priority'}));
+ck(await settleOpenAI(tx,settlement));ck(!await settleOpenAI(tx,settlement));ck((await membershipStatus(tx,'tester',now,config)).usedMicros===450);
+ck(await reserveOpenAI(tx,{...args,requestId:'b'.repeat(64)},now,{...config,cap:1000})===null);
+ck(!(await membershipStatus(tx,'tester',end,config)).available);
 }
 Date.now=originalNow;
 console.log('Backend checks passed: '+n);
