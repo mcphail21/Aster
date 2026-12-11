@@ -2,6 +2,17 @@ name: ASTER live free-model benchmark
 on:
   workflow_dispatch:
     inputs:
+      model:
+        description: 'Choose which free model(s) to test'
+        required: true
+        type: choice
+        default: remaining
+        options:
+          - remaining
+          - gemma
+          - ultra
+          - lightning
+          - all
       confirm:
         description: 'Type RUN FREE BENCHMARK (up to 36 free-model requests)'
         required: true
@@ -20,4 +31,5 @@ jobs:
           node-version: '22'
       - run: node backend/ai-benchmark.mjs
         env:
+          ASTER_BENCHMARK_MODEL: ${{ inputs.model }}
           OPENROUTER_API_KEY: ${{ secrets.ASTER_BENCHMARK_KEY }}
