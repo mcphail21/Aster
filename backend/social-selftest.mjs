@@ -892,4 +892,10 @@ eq((await call('intelligenceState',{},ownerCookie)).body.notes.length,0);
 eq((await call('intelligenceRemember',{title:'Delete marker',text:'Delete with AI history'},ownerCookie)).status,200);
 eq((await call('personalForget',{},ownerCookie)).status,200);eq((await call('intelligenceState',{},ownerCookie)).body.notes.length,0);eq((await call('intelligenceState',{},ownerCookie)).body.planner,false);
 assert.match(html,/id="intelligencePlannerAllowed"/);assert.match(html,/id="intelligenceAnswerMode"/);assert.match(html,/id="intelligenceTaskForm"/);assert.match(html,/id="syncDialog"/);assert.match(html,/id="groupSync"/);
+// ASTER brand consistency: approved motto, homepage copy and mobile title.
+eq(html.includes('<span class="atlas-tagline">YOUR PEOPLE. YOUR AI. YOUR UNIVERSE.</span>'),true);
+eq(html.includes('<p>Intelligence that connects your world.</p>'),true);
+eq(html.includes('<title>ASTER — Your people. Your AI. Your universe.</title>'),true);
+eq(html.includes('EXPLORE <b>•</b> CREATE <b>•</b> DISCOVER'),false);
+eq(html.includes('Your AI partner for ideas, answers and deeper discovery.'),false);
 Date.now=clock;console.log('Social beta checks passed: '+n);
