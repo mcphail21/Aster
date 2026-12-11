@@ -269,7 +269,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V25'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V26'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -610,7 +610,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V25\.3 SOCIAL PLANNER/);
+assert.match(html,/V26 SOCIAL DISCOVERY/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -625,4 +625,41 @@ const settingsNode=id=>{if(!settingsNodes.has(id))settingsNodes.set(id,{hidden:t
 const settingsActions=new Function('$',settingsSource+';return {setGroupSettings,closeGroupSettings};')(settingsNode);
 settingsActions.setGroupSettings(true);eq(settingsNode('groupSettings').hidden,false);eq(settingsClasses.has('group-settings-open'),true);eq(settingsNode('groupSettings').scrollTop,0);eq(blurred,true);eq(settingsAttributes['aria-expanded'],'true');
 settingsActions.closeGroupSettings();eq(settingsNode('groupSettings').hidden,true);eq(settingsClasses.has('group-settings-open'),false);eq(settingsAttributes['aria-expanded'],'false');eq(settingsNode('groupAISettings').open,false);
+// V26: public page ownership, category feeds, opt-in notifications and moderation.
+now+=86400000;
+eq((await call('block',{user:'friend',undo:true},ownerCookie)).status,200);
+eq((await call('pageList')).status,401);
+const newPage=async(type)=>{const r=await call('pageCreate',{type,name:'Test '+type,description:'Beta page',notifications:true},ownerCookie);eq(r.status,200);return r.body.page;};
+const bizPage=await newPage('business'),communityPage=await newPage('community'),newsPage=await newPage('news'),publicPage=await newPage('public');
+eq((await call('pageList',{},eventFriend)).body.pages.length,4);
+eq((await call('pageAlerts',{page:communityPage.id,enabled:true},eventFriend)).status,403);
+eq((await call('pageFollow',{page:communityPage.id,follow:true},eventFriend)).body.page.following,true);
+eq((await call('pageAlerts',{page:communityPage.id,enabled:true},eventFriend)).body.page.alerts,true);
+eq((await call('pageSettings',{page:communityPage.id,notifications:false},eventFriend)).status,403);
+const communityPost=await call('feedCreate',{page:communityPage.id,text:'Community event announcement'},ownerCookie);eq(communityPost.status,200);
+eq((await call('notifications',{},eventFriend)).body.notifications.some(n=>n.kind==='pagePost'&&n.ref===communityPost.body.post.id),true);
+eq((await call('feedList',{mode:'community'},eventFriend)).body.posts.some(p=>p.id===communityPost.body.post.id),true);
+eq((await call('feedList',{mode:'following'},eventFriend)).body.posts.some(p=>p.id===communityPost.body.post.id),true);
+eq((await call('feedList',{mode:'friends'},eventFriend)).body.posts.some(p=>p.id===communityPost.body.post.id),false);
+eq((await call('feedList',{mode:'business'},eventFriend)).body.posts.some(p=>p.id===communityPost.body.post.id),false);
+eq((await call('feedCreate',{page:bizPage.id,text:'Unauthorized business post'},eventFriend)).status,403);
+eq((await call('feedCreate',{page:communityPage.id,text:'Member post'},eventFriend)).status,200);
+now+=2000;
+const bizPost=await call('feedCreate',{page:bizPage.id,text:'Business update'},ownerCookie);eq(bizPost.status,200);
+eq((await call('feedList',{mode:'business'},eventFriend)).body.posts[0].page.id,bizPage.id);
+eq((await call('feedList',{mode:'news'},eventFriend)).body.posts.length,0);
+now+=2000;eq((await call('feedCreate',{page:newsPage.id,text:'Publisher update'},ownerCookie)).status,200);
+eq((await call('feedList',{mode:'news'},eventFriend)).body.posts[0].page.id,newsPage.id);
+eq((await call('pageSettings',{page:communityPage.id,notifications:false},ownerCookie)).status,200);
+eq((await call('notifications',{},eventFriend)).body.notifications.some(n=>n.kind==='pagePost'&&n.ref===communityPost.body.post.id),false);
+eq((await call('pageReport',{page:bizPage.id,reason:'Test review'},eventFriend)).status,200);
+eq((await call('pageModerate',{page:bizPage.id},eventFriend)).status,403);
+eq((await call('pageModerate',{page:bizPage.id},ownerCookie)).status,200);
+eq((await call('feedGet',{post:bizPost.body.post.id},eventFriend)).status,404);
+eq((await call('pageView',{page:bizPage.id},eventFriend)).status,404);
+eq((await call('pageDelete',{page:communityPage.id},eventFriend)).status,403);
+eq((await call('pageDelete',{page:communityPage.id},ownerCookie)).status,200);
+eq((await call('feedGet',{post:communityPost.body.post.id},eventFriend)).status,404);
+eq((await call('pageView',{page:communityPage.id},eventFriend)).status,404);
+assert.match(html,/class="feed-orbits"/);assert.match(html,/id="pageCreateForm"/);assert.match(html,/id="postDestination"/);
 Date.now=clock;console.log('Social beta checks passed: '+n);
