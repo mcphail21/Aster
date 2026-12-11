@@ -2,7 +2,10 @@
 // Run locally with a dedicated free OpenRouter key: node backend/ai-benchmark.mjs
 // Three models x twelve cases = 36 requests, no retries. No paid model IDs.
 import assert from 'node:assert/strict';
-const models=['nvidia/nemotron-3.5-lightning:free','google/gemma-4-31b-it:free','nvidia/nemotron-3-ultra-550b-a55b:free'];
+const modelMap={lightning:'nvidia/nemotron-3.5-lightning:free',gemma:'google/gemma-4-31b-it:free',ultra:'nvidia/nemotron-3-ultra-550b-a55b:free'};
+const selection=process.env.ASTER_BENCHMARK_MODEL||'all';
+assert.ok(['all','remaining','lightning','gemma','ultra'].includes(selection),'Invalid benchmark model selection');
+const models=selection==='all'?Object.values(modelMap):selection==='remaining'?[modelMap.gemma,modelMap.ultra]:[modelMap[selection]];
 const cases=[
  ['arithmetic','A product costs £120 after a 20% discount. What was the original price? Return only the numerical answer.','150'],
  ['logic','All ravens in a fictional park are black. A bird is not black. Can it be one of those ravens? Reply only YES or NO.','NO'],
@@ -22,7 +25,8 @@ const key=process.env.OPENROUTER_API_KEY;
 if(!key){console.error('Set a dedicated OPENROUTER_API_KEY in the local environment. No live benchmark has been run.');process.exitCode=2;}
 else{
  const rows=[];
- for(const model of models){
+ let stopped=false;
+ benchmark: for(const model of models){
   for(const [id,prompt,expected] of cases){
    assert.ok(model.endsWith(':free'));
    const start=Date.now();let outcome='error',answer='',actualModel='',finish='';
@@ -34,9 +38,11 @@ else{
    rows.push({model,case:id,outcome,expected,answer,actualModel,finish,ms:Date.now()-start});
    console.log(JSON.stringify(rows.at(-1)));
    // Stop if the provider refuses the free allowance; never bypass limits.
-   if(outcome==='HTTP 429'){console.error('Rate limit reached; benchmark stopped. Results are partial.');process.exit(3);}
+   if(outcome==='HTTP 429'){console.error('Rate limit reached; benchmark stopped. Results are partial.');stopped=true;break benchmark;}
+   if(outcome==='HTTP 401'||outcome==='HTTP 403'){console.error('Authentication or provider access failed; benchmark stopped.');stopped=true;break benchmark;}
    await new Promise(r=>setTimeout(r,3300));
   }
  }
- for(const model of models){const group=rows.filter(r=>r.model===model);console.log(JSON.stringify({model,correct:group.filter(r=>r.outcome==='pass').length,total:group.length,meanMs:Math.round(group.reduce((sum,r)=>sum+r.ms,0)/group.length)}));}
+ for(const model of models){const group=rows.filter(r=>r.model===model),answered=group.filter(r=>['pass','incorrect','empty'].includes(r.outcome));console.log(JSON.stringify({model,correct:answered.filter(r=>r.outcome==='pass').length,answered:answered.length,planned:cases.length,attempts:group.length,complete:answered.length===cases.length,meanMs:answered.length?Math.round(answered.reduce((sum,r)=>sum+r.ms,0)/answered.length):null}));}
+ if(stopped||rows.some(r=>!['pass','incorrect','empty'].includes(r.outcome)))process.exitCode=3;
 }
