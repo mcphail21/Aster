@@ -6,7 +6,7 @@ import html from './social-ui.mjs';
 new Function(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
 const clock=Date.now;let now=clock();Date.now=()=>now;
 const objects=new Map();
-function instance(name){if(!objects.has(name)){const map=new Map();const storage={transaction:async fn=>fn({get:async k=>structuredClone(map.get(k)),put:async(k,v)=>map.set(k,structuredClone(v)),delete:async k=>map.delete(k)})};objects.set(name,{map,q:new Quota({storage})});}return objects.get(name);}
+function instance(name){if(!objects.has(name)){const map=new Map();const storage={transaction:async fn=>fn({get:async k=>structuredClone(map.get(k)),put:async(k,v)=>map.set(k,structuredClone(v)),delete:async k=>map.delete(k),list:async({prefix=''}={})=>new Map([...map.entries()].filter(([k])=>k.startsWith(prefix)).map(([k,v])=>[k,structuredClone(v)]))})};objects.set(name,{map,q:new Quota({storage})});}return objects.get(name);}
 const codes={owner:'test-owner-invite-012345678901234567890',friend:'test-friend-invite-01234567890123456789',other:'test-other-invite-012345678901234567890'};
 const env={ENABLED:'true',OPENROUTER_API_KEY:'mock',BETA_CODES:JSON.stringify(codes),QUOTA:{idFromName:x=>x,get:name=>({fetch:(url,opts)=>instance(name).q.fetch(new Request(url,opts))})}};
 const origin='https://aster-beta.example.workers.dev';let sent=[];
@@ -269,7 +269,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V22'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V23'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -450,4 +450,35 @@ eq((await call('feedReportedPhoto',{...PP,report:photoReport.id},ownerCookie)).b
 eq((await call('feedDelete',PP,ownerCookie)).status,200);
 eq(instance('aster-social-v1').map.has('feed:photo:'+PP.post),false);
 assert.match(html,/id="postPhoto"/);assert.match(html,/id="savedFeed"/);assert.match(html,/id="feedSearchForm"/);
+// V23: personal planner, credential-free export, and explicit account closure.
+now+=86400000;
+eq((await call('plannerList')).status,401);
+eq((await call('plannerAdd',{title:'Private planner marker',due:now+3600000},otherCookie)).status,200);
+const taskId=(await call('plannerList',{},otherCookie)).body.items[0].id;
+eq((await call('plannerUpdate',{item:taskId,done:true},ownerCookie)).status,404);
+eq((await call('plannerDelete',{item:taskId},ownerCookie)).status,404);
+eq((await call('plannerUpdate',{item:taskId,done:true},otherCookie)).body.items[0].done,true);
+eq((await call('plannerAdd',{title:'Bad date',due:'tomorrow'},otherCookie)).status,400);
+eq((await call('operatorStats',{},otherCookie)).status,403);
+eq((await call('operatorStats',{},ownerCookie)).status,200);
+const exportData=(await call('accountExport',{},otherCookie)).body;
+eq(exportData.profile.username,'other');eq(exportData.planner[0].title,'Private planner marker');
+eq(JSON.stringify(exportData).includes('PRIVATE_DIRECT_MARKER'),false);
+eq(JSON.stringify(exportData).includes(codes.other),false);
+eq(Object.hasOwn(exportData.profile,'sessions'),false);
+eq((await call('accountDelete',{confirm:'DELETE owner'},ownerCookie)).status,403);
+eq((await call('accountDelete',{confirm:'DELETE other'},friendCookie)).status,400);
+const otherGroup=(await call('create',{name:'Closure test group'},otherCookie)).body.group;
+const otherPost=(await call('feedCreate',{text:'Closure test post'},otherCookie)).body.post;
+eq((await call('accountDelete',{confirm:'DELETE other'},otherCookie)).status,200);
+eq((await call('me',{},otherCookie)).status,401);
+eq((await call('login',{invite:codes.other,adult:true,agree:true})).status,401);
+eq((await call('findUser',{username:'other'},ownerCookie)).status,404);
+eq((await call('feedGet',{post:otherPost.id},ownerCookie)).status,404);
+eq(instance('aster-social-v1').map.has('g:'+otherGroup.id),false);
+eq(instance('aster-social-v1').map.has('planner:other'),false);
+eq(instance('aster-social-v1').map.has('dm:other:owner'),false);
+eq(instance('aster-social-v1').map.get('p:other').deleted,true);
+eq((await call('me',{},ownerCookie)).status,200);
+assert.match(html,/id="deleteAccountForm"/);assert.match(html,/id="plannerForm"/);assert.match(html,/id="exportAccount"/);
 Date.now=clock;console.log('Social beta checks passed: '+n);
