@@ -1,5 +1,6 @@
 import {socialStore,handleSocial,planFor,ASTER_IDENTITY} from './social.mjs';
 import socialHtml from './social-ui.mjs';
+import {readProviderStream} from './stream.mjs';
 // V15 private beta: no public anonymous AI proxy. No prompt or secret logging.
 const ORIGIN='https://mcphail21.github.io';
 const ROUTER='https://openrouter.ai/api/v1/chat/completions';
@@ -19,19 +20,21 @@ export class Quota {
  constructor(ctx){this.ctx=ctx;}
  async fetch(req){if(new URL(req.url).pathname==='/social')return socialStore(this.ctx.storage,req);const {id,plan}=await req.json();if(typeof id!=='string'||!/^[-a-zA-Z0-9_]{1,32}$/.test(id))return reply({error:'Invalid identity.'},400);const result=await this.ctx.storage.transaction(async tx=>{const r=reserve(await tx.get('quota'),id,Date.now(),plan);if(r.ok)await tx.put('quota',r.state);return {ok:r.ok,remaining:r.remaining};});return reply(result,result.ok?200:429);}
 }
-export function makeWorker(upstream=fetch,sourceFetch=fetch){async function chatFor(id,body,env,origin=''){let payload;try{payload=validate(body);}catch(e){return reply({error:e.message},400,origin);}
+export function makeWorker(upstream=fetch,sourceFetch=fetch){async function chatFor(id,body,env,origin='',onDelta=null,cancelSignal=null){let payload;try{payload=validate(body);}catch(e){return reply({error:e.message},400,origin);}
 const entitlement=planFor(env,id);
-const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),35000);
+const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),35000);const cancel=()=>ctl.abort();if(cancelSignal?.aborted)cancel();else cancelSignal?.addEventListener('abort',cancel,{once:true});
 try{
  for(let attempt=0;attempt<2;attempt++){
+  if(ctl.signal.aborted)return reply({error:'AI request cancelled.'},502,origin);
   let quota;
   try{const stub=env.QUOTA.get(env.QUOTA.idFromName('aster-beta-global-v1'));const r=await stub.fetch('https://quota.internal/reserve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,plan:entitlement.plan})});
    if(r.status===429)return reply({error:attempt?'The AI returned an empty answer and the remaining beta allowance cannot cover another attempt. Your question is preserved.':'Beta quota reached. Try later; daily limits reset at midnight UTC.'},429,origin);
    if(!r.ok)throw Error('Quota unavailable');quota=await r.json();if(quota.ok!==true)throw Error('Quota unavailable');
   }catch{return reply({error:'Usage service unavailable; no further AI request sent.'},503,origin);}
-  const requestPayload=attempt?{...payload,max_tokens:1800}:payload;
+  const requestPayload={...payload,...(attempt?{max_tokens:1800}:{}),stream:!!onDelta};
   const r=await upstream(ROUTER,{method:'POST',headers:{Authorization:'Bearer '+env.OPENROUTER_API_KEY,'Content-Type':'application/json'},body:JSON.stringify(requestPayload),redirect:'manual',signal:ctl.signal});
   if(!r.ok){if(attempt===0&&[502,503,504].includes(r.status)&&!ctl.signal.aborted)continue;return reply({error:r.status===429?'AI provider free quota reached.':'AI provider temporarily unavailable. Your question is preserved.'},r.status===429?429:502,origin);}
+  if(onDelta&&r.headers.get('Content-Type')?.includes('text/event-stream')){let emitted=false;try{const result=await readProviderStream(r,delta=>{emitted=true;onDelta(delta);},ctl.signal);if(result.text.trim())return reply({text:result.text,model:result.model||MODEL,incomplete:result.finish==='length',remaining:quota.remaining,retried:attempt>0},200,origin);if(attempt===0&&!emitted&&!ctl.signal.aborted)continue;return reply({error:'The AI model did not return an answer. Please try again; your question is preserved.'},502,origin);}catch(e){return reply({error:e.status===422?'The AI provider declined this request.':'The AI reply was interrupted. Your question is preserved.'},e.status===422?422:502,origin);}}
   let d;try{d=await r.json();}catch{if(attempt===0&&!ctl.signal.aborted)continue;return reply({error:'AI provider returned an invalid response. Please try again.'},502,origin);}
   const choice=d?.choices?.[0],content=choice?.message?.content,finish=choice?.finish_reason;
   if(finish==='content_filter'||choice?.message?.refusal)return reply({error:'The AI provider declined this request.'},422,origin);
@@ -41,8 +44,8 @@ try{
   return reply({error:'The AI model did not return an answer. Please try again; your question is preserved.'},502,origin);
  }
  return reply({error:'AI provider temporarily unavailable.'},502,origin);
-}catch{return reply({error:ctl.signal.aborted?'The AI provider took too long to respond. Your question is preserved; please try again.':'AI request failed. Your question is preserved.'},502,origin);}finally{clearTimeout(timer);}
-}const worker={async fetch(req,env){const url=new URL(req.url),origin=req.headers.get('Origin')||'';if(url.pathname==='/'&&req.method==='GET')return Response.redirect(url.origin+'/social',302);if(url.pathname==='/social'||url.pathname.startsWith('/social/'))return handleSocial(req,env,{codes:config(env),identity,html:socialHtml,sourceFetch,registeredAI:(id,body)=>chatFor(id,body,env),ai:(invite,body)=>worker.fetch(new Request(url.origin+'/v1/chat',{method:'POST',headers:{Authorization:'Bearer '+invite,'Content-Type':'application/json'},body:JSON.stringify(body)}),env)});if(origin&&origin!==ORIGIN)return reply({error:'Origin not permitted.'},403);if(req.method==='OPTIONS'){if(origin!==ORIGIN)return reply({error:'Forbidden.'},403);return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'600','Vary':'Origin','Cache-Control':'no-store'}});}
+}catch{return reply({error:ctl.signal.aborted?'The AI provider took too long to respond. Your question is preserved; please try again.':'AI request failed. Your question is preserved.'},502,origin);}finally{clearTimeout(timer);cancelSignal?.removeEventListener('abort',cancel);}
+}const worker={async fetch(req,env){const url=new URL(req.url),origin=req.headers.get('Origin')||'';if(url.pathname==='/'&&req.method==='GET')return Response.redirect(url.origin+'/social',302);if(url.pathname==='/social'||url.pathname.startsWith('/social/'))return handleSocial(req,env,{codes:config(env),identity,html:socialHtml,sourceFetch,registeredAI:(id,body)=>chatFor(id,body,env),streamAI:(id,body,onDelta,signal)=>chatFor(id,body,env,'',onDelta,signal),ai:(invite,body)=>worker.fetch(new Request(url.origin+'/v1/chat',{method:'POST',headers:{Authorization:'Bearer '+invite,'Content-Type':'application/json'},body:JSON.stringify(body)}),env)});if(origin&&origin!==ORIGIN)return reply({error:'Origin not permitted.'},403);if(req.method==='OPTIONS'){if(origin!==ORIGIN)return reply({error:'Forbidden.'},403);return new Response(null,{status:204,headers:{'Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'POST, OPTIONS','Access-Control-Allow-Headers':'Authorization, Content-Type','Access-Control-Max-Age':'600','Vary':'Origin','Cache-Control':'no-store'}});}
 if(req.method!=='POST'||!['/v1/session','/v1/chat'].includes(url.pathname))return reply({error:'Not found.'},404,origin);
 const codes=config(env);if(env.ENABLED!=='true'||!codes||!env.OPENROUTER_API_KEY||!env.QUOTA)return reply({error:'ASTER beta is not configured.'},503,origin);
 const id=identity(req,codes);if(!id)return reply({error:'Invalid or revoked beta invitation.'},401,origin);
