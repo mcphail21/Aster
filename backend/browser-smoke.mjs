@@ -41,7 +41,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   return objects.get(key);
  }
  const env={ENABLED:'true',OPENROUTER_API_KEY:'mock',BETA_CODES:JSON.stringify(codes),QUOTA:{idFromName:x=>x,get:x=>({fetch:(url,opts)=>instance(x).fetch(new Request(url,opts))})}};
- env.DOCUMENT_ASSETS={fetch:async req=>{const path=new URL(req.url).pathname;if(!/^\/social\/document-assets\/pdfjs\/[a-zA-Z0-9_./-]+$/.test(path)||path.includes('..'))return new Response('Not found',{status:404});try{const data=await readFile(new URL('./document-assets'+path,import.meta.url));return new Response(data,{headers:{'Content-Type':path.endsWith('.mjs')?'text/javascript':'application/octet-stream','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'self'"}});}catch{return new Response('Not found',{status:404});}}};
+ env.DOCUMENT_ASSETS={fetch:async req=>{const path=new URL(req.url).pathname;if((path!=='/social/document-assets/document-extract.mjs'&&!/^\/social\/document-assets\/pdfjs\/[a-zA-Z0-9_./-]+$/.test(path))||path.includes('..'))return new Response('Not found',{status:404});try{const data=await readFile(new URL('./document-assets'+path,import.meta.url));return new Response(data,{headers:{'Content-Type':path.endsWith('.mjs')?'text/javascript':'application/octet-stream','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; worker-src 'self'"}});}catch{return new Response('Not found',{status:404});}}};
  let providerCalls=0;
  const worker=makeWorker(async()=>{providerCalls++;return new Response(JSON.stringify({model:'mock/free',choices:[{message:{content:'Browser test AI reply.'},finish_reason:'stop'}]}),{headers:{'Content-Type':'application/json'}});},async()=>{throw Error('External requests are not permitted in smoke tests.');});
  async function fixture(op,data={},cookie=''){
@@ -85,7 +85,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   }
   const a=await userPage(owner),b=await userPage(friend);
   const idle=p=>p.waitForFunction(()=>document.getElementById('workStatus').hidden,undefined,{timeout:15000});
-  async function load(p,view){if(p.url().startsWith(origin+'/'))await p.waitForLoadState('networkidle');await p.goto(origin+'/social?view='+view);await p.locator('#'+view).waitFor({state:'visible'});await idle(p);}
+  async function load(p,view){if(p.url().startsWith(origin+'/'))await p.waitForLoadState('networkidle');await p.goto(origin+'/social?view='+view);await p.locator('html[data-aster-ready=true]').waitFor({state:'attached'});await p.locator('#'+view).waitFor({state:'visible'});await idle(p);}
   async function click(p,selector){await p.locator(selector).click();await idle(p);}
   async function contains(p,selector,value){await p.waitForFunction(({selector,value})=>document.querySelector(selector)?.textContent.includes(value),{selector,value},{timeout:15000});}
   async function fits(p,label){
