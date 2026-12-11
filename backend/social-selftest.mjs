@@ -38,7 +38,7 @@ eq((await call('me',{},a)).status,200);
  for(const id of ['friendShowQR','friendQRCanvas','friendScan','friendShare','friendLinkForm','friendConnectStatus'])eq(html.includes('id="'+id+'"'),true);
 eq((await call('me',{},b)).body.referred,true);
 const ownerPlan=(await call('me',{},a)).body;eq(ownerPlan.plan,'premium');eq(ownerPlan.subscriptionStatus,'complimentary_preview');eq(ownerPlan.dailyLimit,16);eq(ownerPlan.monthlyPricePence,1000);eq(ownerPlan.billingEnabled,false);
-const freePlan=(await call('me',{plan:'premium',entitlement:{plan:'premium',dailyLimit:999}},b)).body;eq(freePlan.plan,'free');eq(freePlan.dailyLimit,8);eq(freePlan.billingEnabled,false);
+const freePlan=(await call('me',{plan:'premium',entitlement:{plan:'premium',dailyLimit:999}},b)).body;eq(freePlan.plan,'free');eq(freePlan.dailyLimit,8);eq(freePlan.billingEnabled,false);eq(ownerPlan.membershipStyle,'preview');eq(freePlan.membershipStyle,'free');
 eq((await call('upgrade',{plan:'premium'},b)).status,404);
 env.PREMIUM_BETA_USERS='["friend"]';eq((await call('me',{},b)).body.plan,'premium');delete env.PREMIUM_BETA_USERS;eq((await call('me',{},b)).body.plan,'free');
 
@@ -46,7 +46,19 @@ eq((await call('profile',{name:'Michael'},a)).status,200);
 eq((await call('profileView',{username:'owner'},b)).status,404);
 eq((await call('profileSave',{name:'Michael',bio:'Hello ASTER',links:[{platform:'Instagram',url:'https://instagram.com/example'}],visible:true},a)).status,200);
 const visibleProfile=(await call('profileView',{username:'owner'},b)).body.profile;
-eq(visibleProfile.bio,'Hello ASTER');eq(visibleProfile.links[0].url,'https://instagram.com/example');eq(visibleProfile.own,false);
+eq(visibleProfile.bio,'Hello ASTER');eq(visibleProfile.links[0].url,'https://instagram.com/example');eq(visibleProfile.own,false);eq(visibleProfile.membershipStyle,'preview');
+{
+ const membershipStore=instance('aster-openai-budget-v1').map,record={accountId:'owner',verified:true,status:'active',tier:'max',subscriptionId:'sub_fixture_radiance',periodStart:now-1000,periodEnd:now+86400000};
+ membershipStore.set('membership:verified:owner',record);
+ const shown=(await call('profileView',{username:'owner'},b)).body.profile;
+ eq(shown.membershipStyle,'max');eq(Object.hasOwn(shown,'subscriptionId'),false);eq(Object.hasOwn(shown,'advancedAI'),false);
+ const actual=(await call('me',{},a)).body;eq(actual.membershipStyle,'max');eq(actual.advancedAI.available,false);
+ membershipStore.set('membership:verified:owner',{...record,periodEnd:now-1});
+ eq((await call('profileView',{username:'owner'},b)).body.profile.membershipStyle,'preview');
+ membershipStore.delete('membership:verified:owner');
+ eq((await call('me',{membershipStyle:'max'},b)).body.membershipStyle,'free');
+}
+
 eq(Object.hasOwn(visibleProfile,'referral'),false);eq(Object.hasOwn(visibleProfile,'sessions'),false);
 eq((await call('profileSave',{name:'Michael',bio:'Hello',links:[{platform:'Instagram',url:'https://instagram.com.evil.example/user'}],visible:true},a)).status,400);
 eq((await call('profileSave',{name:'Michael',bio:'Hello',links:[{platform:'Website',url:'javascript:alert(1)'}],visible:true},a)).status,400);
@@ -290,7 +302,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V32.2.1'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V32.3'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -640,7 +652,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V32\.2\.1 · INTELLIGENCE PROVIDERS/);
+assert.match(html,/V32\.3 · ASTER RADIANCE/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -894,7 +906,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V32.2.1 · INTELLIGENCE PROVIDERS'),true);
+eq(html.includes('V32.3 · ASTER RADIANCE'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
