@@ -1,4 +1,4 @@
-import {plannerIntent,plannerDraft} from './intelligence.mjs';
+import {plannerIntent,plannerDraft,temporalContext,relativeDate,temporalAnswer} from './intelligence.mjs';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
@@ -282,7 +282,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V28'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V30.3'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -628,7 +628,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V30\.2\.2 · REFINEMENT/);
+assert.match(html,/V30\.3 · TEMPORAL INTELLIGENCE/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -882,10 +882,18 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V30.2.2 · REFINEMENT'),true);
+eq(html.includes('V30.3 · TEMPORAL INTELLIGENCE'),true);
+}
+// V30.3: temporal questions use the actual server clock, without provider calls.
+{
+const clockResponse=await italk('What time is it?',{zone:'Europe/London'});
+eq(clockResponse.status,200);eq(clockResponse.body.localTemporal,true);eq(clockResponse.body.localPlanner,false);eq(clockResponse.body.route,'local-temporal');eq(clockResponse.body.text.includes(temporalContext(now,'Europe/London').time),true);eq(sent.length,v28Sent);
+const dateResponse=await italk("What's today's date?",{zone:'Europe/London'});
+eq(dateResponse.status,200);eq(dateResponse.body.localTemporal,true);eq(dateResponse.body.text.includes(temporalContext(now,'Europe/London').date),true);eq(sent.length,v28Sent);
+const relative=await italk('What date will it be in three weeks?',{zone:'Europe/London'});eq(relative.status,200);eq(relative.body.localTemporal,true);eq(sent.length,v28Sent);
 }
 const quickAnswer=await italk('Tell me about my rugby project',{answerMode:'quick'});
-eq(quickAnswer.status,200);eq(quickAnswer.body.route,'free-quick');eq(sent.at(-1).model,'nvidia/nemotron-3.5-lightning:free');eq(sent.at(-1).max_tokens,350);
+eq(quickAnswer.status,200);eq(quickAnswer.body.route,'free-quick');eq(sent.at(-1).messages.some(m=>m.role==='system'&&m.content.includes(new Date(now).toISOString())),true);eq(sent.at(-1).messages.some(m=>m.role==='user'&&m.content.includes('[Earlier message, UTC ')),true);eq(sent.at(-1).model,'nvidia/nemotron-3.5-lightning:free');eq(sent.at(-1).max_tokens,350);
 eq(JSON.stringify(sent.at(-1)).includes('RUGBY_PRIVATE_V28_MARKER'),true);eq(JSON.stringify(sent.at(-1)).includes('PRIVATE_PLANNER_V28_MARKER'),false);
 const deeper=await italk('Compare my options',{answerMode:'deep',plannerContext:true,zone:'Europe/London'});
 eq(deeper.status,200);eq(sent.at(-1).model,'google/gemma-4-31b-it:free');eq(sent.at(-1).max_tokens,1200);eq(JSON.stringify(sent.at(-1)).includes('PRIVATE_PLANNER_V28_MARKER'),true);
@@ -976,5 +984,29 @@ const due=now+3600000;
 const added=await call('plannerAdd',{title:'DATE_ONLY_V30_TEST',due,dateOnly:true},ownerCookie);
 eq(added.status,200);eq(added.body.items.find(t=>t.title==='DATE_ONLY_V30_TEST').dateOnly,true);
 eq((await call('plannerAdd',{title:'Bad date only',due:null,dateOnly:true},ownerCookie)).status,400);
+}
+// V30.3 deterministic clock and civil-date tests, independent of runtime timezone.
+{
+const friday=Date.UTC(2026,11,11,19,49);
+eq(relativeDate('Monday',friday,'Europe/London'),'2026-12-14');
+eq(relativeDate('next Friday',friday,'Europe/London'),'2026-12-18');
+eq(relativeDate('in three weeks',friday,'Europe/London'),'2027-01-01');
+eq(relativeDate('tomorrow morning',friday,'Europe/London'),'2026-12-12');
+eq(relativeDate('in 2 days',friday,'Europe/London'),'2026-12-13');
+eq(relativeDate('in 999 weeks',friday,'Europe/London'),null);
+eq(relativeDate('not a date',friday,'Europe/London'),null);
+eq(relativeDate('today',Date.UTC(2026,6,1,23,30),'Europe/London'),'2026-07-02');
+eq(relativeDate('today',Date.UTC(2026,6,1,23,30),'America/New_York'),'2026-07-01');
+eq(relativeDate('tomorrow',Date.UTC(2026,2,28,23,30),'Europe/London'),'2026-03-29');
+eq(relativeDate('tomorrow',Date.UTC(2026,11,31,23,30),'UTC'),'2027-01-01');
+eq(temporalContext(Date.UTC(2026,6,1,12),'Europe/London').time.startsWith('13:00'),true);
+eq(temporalContext(Date.UTC(2026,11,1,12),'Europe/London').time.startsWith('12:00'),true);
+eq(temporalContext(friday,'invalid-zone').zone,'UTC');
+eq(temporalAnswer('What day is it?',friday,'Europe/London').includes('Friday 11 December 2026'),true);
+eq(temporalAnswer('What date will it be in three weeks?',friday,'Europe/London').includes('Friday 1 January 2027'),true);
+eq(temporalAnswer('What time is it in Tokyo?',friday,'Europe/London'),null);
+eq(plannerDraft('I need to phone the agent in three weeks').title,'phone the agent in three weeks');
+eq(plannerDraft('I need to phone the agent tomorrow morning').title,'phone the agent tomorrow morning');
+eq(html.includes('Temporal Intelligence · no AI request used'),true);
 }
 Date.now=clock;console.log('Social beta checks passed: '+n);
