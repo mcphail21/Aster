@@ -1,6 +1,6 @@
 // V31 controlled model comparison. Synthetic prompts only; no production user data.
 // Run locally with a dedicated free OpenRouter key: node backend/ai-benchmark.mjs
-// Three models x six cases = 18 requests, no retries. No paid model IDs.
+// Three models x twelve cases = 36 requests, no retries. No paid model IDs.
 import assert from 'node:assert/strict';
 const models=['nvidia/nemotron-3.5-lightning:free','google/gemma-4-31b-it:free','nvidia/nemotron-3-ultra-550b-a55b:free'];
 const cases=[
@@ -9,7 +9,13 @@ const cases=[
  ['constraints','Choose the smallest positive integer divisible by both 6 and 15. Return only the integer.','30'],
  ['date','Assume today is Friday 11 December 2026. What date is 21 days later? Return ISO YYYY-MM-DD only.','2027-01-01'],
  ['context','Earlier I said my appointment was Tuesday. I then corrected it to Thursday. Which day is the appointment? Return only the weekday.','Thursday'],
- ['data reasoning','A table has three rows: A=8, B=14, C=5. If B decreases by 4 and C doubles, what is the total? Return only the integer.','28']
+ ['data reasoning','A table has three rows: A=8, B=14, C=5. If B decreases by 4 and C doubles, what is the total? Return only the integer.','28'],
+ ['percent sequence','A balance starts at 800. It rises 25% then falls 20%. Return only the final numerical balance.','800'],
+ ['deduplication','Count distinct identifiers in this list, case-sensitive: a1, B2, a1, b2, C3, B2. Return only the count.','4'],
+ ['constraints and time','A meeting starts 09:45 and lasts 95 minutes. Return the finishing time in 24-hour HH:MM format only.','11:20'],
+ ['contradiction','A note says the red box contains five balls. A later correction states it contains two. Using the correction, how many balls? Return only the integer.','2'],
+ ['uncertainty','A claim says a medicine works because one person improved. No controlled trial or other evidence is given. Does that establish causation? Reply only YES or NO.','NO'],
+ ['logic chain','If A implies B, and B implies C, and A is true, is C necessarily true under these assumptions? Reply only YES or NO.','YES']
 ];
 const norm=s=>String(s||'').trim().replace(/[.!]+$/,'').toLowerCase();
 const key=process.env.OPENROUTER_API_KEY;
