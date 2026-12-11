@@ -290,7 +290,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V32.1'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V32.2'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -894,7 +894,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V32.1 · DOCUMENT INTELLIGENCE'),true);
+eq(html.includes('V32.2 · INTELLIGENCE PROVIDERS'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
@@ -1218,5 +1218,35 @@ const routes=[];const visionWorker=makeWorker(async(url,opts)=>{const p=JSON.par
 const response=await visionWorker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:ownerCookie},body:JSON.stringify({op:'personalAI',...base,attachment:picture})}),env);
 eq(response.status,200);eq(routes.length,2);eq(routes[1],'google/gemma-4-26b-a4b-it:free');
 eq(html.includes('id="aiAttach"'),true);eq(html.includes('id="aiAttachmentConsent"'),true);
+}
+// V32.2: Advanced AI is opt-in, verified by server, and independently budgeted.
+{
+now+=86400000;
+await call('personalForget',{},ownerCookie);await call('personalConsent',{allow:true},ownerCookie);
+const t=(await call('personalCreate',{},ownerCookie)).body.thread;
+const base={thread:t.id,consent:true,text:'Explain why the sky appears blue',advancedAI:true,advancedConsent:true,useKnowledge:false,answerMode:'quick'};
+const sentBefore=sent.length;
+eq((await call('me',{},ownerCookie)).body.advancedAI.available,false);
+eq((await call('personalAI',{...base,advancedConsent:false},ownerCookie)).status,400);
+eq((await call('personalAI',base,ownerCookie)).status,429);
+eq(sent.length,sentBefore);
+const enabled={...env,ASTER_OPENAI_ENABLED:'true',ASTER_OPENAI_KEY:'sk-mock-only-not-a-real-api-key',ASTER_OPENAI_LIFETIME_USD:'0.25',ASTER_OPENAI_OWNER_TEST:'true',ASTER_OPENAI_OWNER_TEST_USD:'0.20',ASTER_OPENAI_PRICE_REVIEW_UNTIL:new Date(now+86400000).toISOString()};
+const paidSent=[];
+const paidWorker=makeWorker(async(url,opts)=>{const p=JSON.parse(opts.body);paidSent.push({url,p});if(url!=='https://api.openai.com/v1/responses')return new Response('{}',{status:502});return new Response(JSON.stringify({status:'completed',model:p.model,service_tier:'default',usage:{input_tokens:1500,output_tokens:100},output:[{type:'message',role:'assistant',content:[{type:'output_text',text:'Mock advanced response'}]}]}));},sourceFetch);
+async function advancedCall(op,data={},cookie=ownerCookie,config=enabled){const r=await paidWorker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({...data,op})}),config);return {status:r.status,body:await r.json()};}
+eq((await advancedCall('me')).body.advancedAI.available,true);
+eq((await advancedCall('me',{},eventFriend)).body.advancedAI.available,false);
+eq((await advancedCall('personalAI',{...base,thread:undefined})).status,400);
+eq((await advancedCall('personalAI',{...base,paidFallback:true})).status,400);
+eq((await advancedCall('personalAI',{...base,text:'What time is it?',zone:'Europe/London'})).body.localTemporal,true);
+eq(paidSent.length,0);
+const result=await advancedCall('personalAI',base);
+eq(result.status,200);eq(result.body.provider,'openai');eq(result.body.model,'gpt-6-luna');eq(result.body.thread.turns.at(-1).answer,'Mock advanced response');
+eq(paidSent.length,1);eq(paidSent[0].p.store,false);eq(paidSent[0].p.service_tier,'default');eq(Object.hasOwn(paidSent[0].p,'tools'),false);
+const status=(await advancedCall('me')).body.advancedAI;eq(status.ownerTest,true);eq(status.usedMicros,600);
+const unauth=(await advancedCall('personalAI',{...base,thread:t.id},eventFriend));eq(unauth.status,404);eq(paidSent.length,1);
+eq((await advancedCall('personalAI',{...base,answerMode:'think'})).status,429);eq(paidSent.length,1);
+eq((await advancedCall('personalAI',base,ownerCookie,{...enabled,ASTER_OPENAI_ENABLED:'false'})).status,429);eq(paidSent.length,1);
+eq(html.includes('ASTER Pro'),true);eq(html.includes('ASTER Max'),true);eq(html.includes('id="advancedAIConsent"'),true);
 }
 Date.now=clock;console.log('Social beta checks passed: '+n);
