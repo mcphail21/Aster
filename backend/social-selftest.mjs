@@ -24,6 +24,11 @@ eq((await call('login',{invite:'wrong',adult:true,agree:true})).status,401);
 const login=async(id,ref)=>{const r=await call('login',{invite:codes[id],adult:true,agree:true,ref});eq(r.status,200);assert.match(r.cookie,/HttpOnly; Secure; SameSite=Strict; Max-Age=2592000/);return r.cookie.split(';')[0];};
 const a=await login('owner'),ref=(await call('me',{},a)).body.referral,b=await login('friend',ref),c=await login('other');
 eq((await call('me',{},a)).status,200);eq((await call('me',{},b)).body.referred,true);
+const ownerPlan=(await call('me',{},a)).body;eq(ownerPlan.plan,'premium');eq(ownerPlan.subscriptionStatus,'complimentary_preview');eq(ownerPlan.dailyLimit,16);eq(ownerPlan.monthlyPricePence,1000);eq(ownerPlan.billingEnabled,false);
+const freePlan=(await call('me',{plan:'premium',entitlement:{plan:'premium',dailyLimit:999}},b)).body;eq(freePlan.plan,'free');eq(freePlan.dailyLimit,8);eq(freePlan.billingEnabled,false);
+eq((await call('upgrade',{plan:'premium'},b)).status,404);
+env.PREMIUM_BETA_USERS='["friend"]';eq((await call('me',{},b)).body.plan,'premium');delete env.PREMIUM_BETA_USERS;eq((await call('me',{},b)).body.plan,'free');
+
 eq((await call('profile',{name:'Michael'},a)).status,200);
 eq((await call('profileView',{username:'owner'},b)).status,404);
 eq((await call('profileSave',{name:'Michael',bio:'Hello ASTER',links:[{platform:'Instagram',url:'https://instagram.com/example'}],visible:true},a)).status,200);
