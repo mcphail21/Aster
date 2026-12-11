@@ -1,4 +1,4 @@
-import {plannerIntent} from './intelligence.mjs';
+import {plannerIntent,plannerDraft} from './intelligence.mjs';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
@@ -860,6 +860,21 @@ const italk=(text,extra={})=>call('personalAI',{thread:intelligenceThread.id,tex
 let v28Sent=sent.length;
 const scheduleAnswer=await italk("What's on my planner today?",{zone:'Europe/London'});
 eq(scheduleAnswer.status,200);eq(scheduleAnswer.body.localPlanner,true);eq(scheduleAnswer.body.thread.turns.at(-1).plannerPrivate,true);eq(sent.length,v28Sent);
+// A dated obligation is a local draft, not an automatic write or provider request.
+{
+const title='phone the estate agents Monday';
+eq(plannerDraft('I have to '+title).title,title);
+eq(plannerDraft('Remind me to renew my insurance').title,'renew my insurance');
+eq(plannerDraft('Yes'),null);eq(plannerDraft('I have to phone someone'),null);eq(plannerDraft('Do I need to phone them Monday?'),null);
+const before=(await call('plannerList',{},ownerCookie)).body.items.length;
+const draftReply=await italk('I have to '+title);
+eq(draftReply.status,200);eq(draftReply.body.localPlanner,true);eq(draftReply.body.taskDraft.title,title);
+eq(draftReply.body.text.includes('Nothing has been saved yet'),true);
+eq(sent.length,v28Sent);
+eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
+eq(draftReply.body.thread.turns.at(-1).plannerPrivate,true);
+eq(html.includes('Review Planner task'),true);
+}
 const quickAnswer=await italk('Tell me about my rugby project',{answerMode:'quick'});
 eq(quickAnswer.status,200);eq(quickAnswer.body.route,'free-quick');eq(sent.at(-1).model,'nvidia/nemotron-3.5-lightning:free');eq(sent.at(-1).max_tokens,350);
 eq(JSON.stringify(sent.at(-1)).includes('RUGBY_PRIVATE_V28_MARKER'),true);eq(JSON.stringify(sent.at(-1)).includes('PRIVATE_PLANNER_V28_MARKER'),false);
