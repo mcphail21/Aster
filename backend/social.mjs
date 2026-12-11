@@ -34,7 +34,8 @@ const random=()=>Array.from(crypto.getRandomValues(new Uint8Array(32)),b=>b.toSt
 const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s))),b=>b.toString(16).padStart(2,'0')).join('');
 const hex=s=>typeof s==='string'&&/^[a-f0-9]{64}$/.test(s);
 const clean=(s,n)=>typeof s==='string'?s.trim().slice(0,n):'';
-const json=(d,status=200,extra={})=>new Response(JSON.stringify(d),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',...extra}});
+const socialSecurityHeaders=Object.freeze({'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Strict-Transport-Security':'max-age=31536000','X-Frame-Options':'DENY','Permissions-Policy':'geolocation=(), payment=(), usb=()'});
+const json=(d,status=200,extra={})=>new Response(JSON.stringify(d),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store',...socialSecurityHeaders,...extra}});
 const err=(message,status=400)=>json({error:message},status);
 const cookie=(token,age)=>COOKIE+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+age;
 const cookieToken=req=>(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(COOKIE+'='))?.slice(COOKIE.length+1)||'';
@@ -371,7 +372,11 @@ export async function socialStore(storage,request){
 }
 export async function handleSocial(req,env,{codes,identity,ai,registeredAI,streamAI,html,sourceFetch=fetch,membershipFor=async()=>({available:false}),publicMemberships=async()=>[]}){
  const u=new URL(req.url),path=u.pathname;
- if(path==='/social'&&req.method==='GET')return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; worker-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'",'X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
+ if(path==='/social'&&req.method==='GET'){
+  // Only the server-generated bootstrap script is allowed to run inline. Local imported modules remain permitted.
+  const nonce=random();
+  return new Response(html.replace('<script>','<script nonce="'+nonce+'">'),{headers:{...socialSecurityHeaders,'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self' 'nonce-"+nonce+"'; script-src-attr 'none'; worker-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data: blob:; manifest-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; object-src 'none'"}});
+ }
  if(path!=='/social/api'||req.method!=='POST')return err('Not found.',404);
  // Same-origin POST only, including login; no cross-origin credential sharing.
  if(req.headers.get('Origin')!==u.origin)return err('Origin not permitted.',403);
@@ -502,7 +507,7 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,strea
     },
     cancel(){disconnected=true;cancel.abort();}
    });
-   return new Response(output,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+   return new Response(output,{headers:{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store',...socialSecurityHeaders}});
   }
   let answer;
   if(direct){answer={text:direct,platformInfo:true};}else{const r=op==='personalAI'?await registeredAI(session.id,body,providerRoute):emailSession?await registeredAI(session.id,body):await ai(invite,body);if(!r.ok)return r;answer=await r.json();}
