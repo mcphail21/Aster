@@ -1,3 +1,4 @@
+import {visiblePage} from './pages.mjs';
 // Social Planner: event records are scoped to the source audience, never sent to AI providers.
 import {notify} from './feed.mjs';
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'}});
@@ -14,7 +15,7 @@ export async function eventVisible(tx,e,p,active){
  if(e.scope==='personal')return e.owner===p.id;
  const owner=await profile(tx,e.owner,active),author=await profile(tx,e.author,active);
  if(!related(p,owner)||!related(p,author))return false;
- if(e.scope==='feed'){const post=await tx.get('post:'+e.source);return !!post&&!post.hidden&&post.author===e.author&&author.visible===true&&!author.profileSuspended;}
+ if(e.scope==='feed'){const post=await tx.get('post:'+e.source);return !!post&&!post.hidden&&post.author===e.author&&author.visible===true&&!author.profileSuspended&&(!post.page||!!await visiblePage(tx,{active},p,post.page));}
  if(e.scope==='group'){const g=await tx.get('g:'+e.context);return !!g&&g.members.includes(p.id)&&g.members.includes(e.owner)&&g.members.includes(e.author)&&e.audience.includes(p.id);}
  if(e.scope==='dm'){if(!e.audience.includes(p.id))return false;const other=e.audience.find(x=>x!==p.id);return mutual(p,await profile(tx,other,active));}
  return false;
@@ -24,7 +25,7 @@ async function sourceFor(tx,d,p,active){
  if(!hex(d.source))return null;
  if(d.scope==='feed'){
   const post=await tx.get('post:'+d.source),a=post&&await profile(tx,post.author,active);
-  if(!post||post.hidden||!a||a.visible!==true||a.profileSuspended||!related(p,a))return null;
+  if(!post||post.hidden||!a||a.visible!==true||a.profileSuspended||!related(p,a)||post.page&&!await visiblePage(tx,{active},p,post.page))return null;
   if(d.private===true)return {scope:'personal',source:'',context:'',author:p.id,audience:[p.id]};
   if(post.author!==p.id)return null;
   return {scope:'feed',source:post.id,context:'',author:post.author,audience:[]};
