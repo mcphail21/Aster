@@ -598,4 +598,17 @@ eq(detect.dateCue('Event on 19 December'),true);eq(detect.dateHint('next Saturda
 eq(detect.dateHint('2027-02-31 at 7pm',now),'');
 const future=new Date(now+86400000);const futureLocal=future.getFullYear()+'-'+String(future.getMonth()+1).padStart(2,'0')+'-'+String(future.getDate()).padStart(2,'0');
 eq(detect.dateHint(futureLocal+' at 7pm',now),futureLocal+'T19:00');
+// V25.1: scalable scene artwork and clean rendering without screenshot filters.
+for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',1600,444]]){
+ const tag=html.match(new RegExp('<img class="'+cls+'"[^>]+>'))[0],src=tag.match(/src="([^"]+)"/)[1];
+ eq(src.startsWith('data:image/svg+xml,'),true);
+ const svg=decodeURIComponent(src.slice('data:image/svg+xml,'.length));
+ eq(svg.includes('width="'+w+'" height="'+h+'"'),true);
+ eq(svg.includes('feTurbulence'),true);
+ eq(svg.includes('<image'),false);
+ eq(svg.includes('<text'),false);
+ eq(svg.includes('feGaussianBlur'),false);
+}
+eq(html.includes('atlas-art-sharpen'),false);
+assert.match(html,/V25\.1 SOCIAL PLANNER/);
 Date.now=clock;console.log('Social beta checks passed: '+n);
