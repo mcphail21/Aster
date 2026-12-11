@@ -14,3 +14,12 @@ class_name = "Quota"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Quota"]
+
+# Public, version-pinned document parser assets only. No user uploads.
+[build]
+command = "node build-document-assets.mjs"
+cwd = "."
+
+[assets]
+directory = "./document-assets"
+binding = "DOCUMENT_ASSETS"
