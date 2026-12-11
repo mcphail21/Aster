@@ -12,6 +12,7 @@ const words=s=>new Set((s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[]).filter(
 export function retrieveMemory(notes,query,limit=5){const q=words(query);return notes.map(note=>({note,score:[...words(note.title+' '+note.text)].filter(w=>q.has(w)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.note.updated-a.note.updated).slice(0,limit).map(x=>({title:x.note.title,text:x.note.text}));}
 export function routeQuestion(text,mode='auto'){
  if(mode==='quick')return {route:'free-quick',maxTokens:350};
+ if(mode==='think'||(mode==='auto'&&/\b(?:solve|derive|prove|debug|formal proof|multi-step reasoning|calculate precisely|check the maths|mathematical proof|reason through|optimise|optimize)\b/i.test(text)))return {route:'free-reasoning',maxTokens:1800};
  if(mode==='deep'||/\b(?:compare|analyse|analyze|evaluate|explain in detail|step by step|research|pros and cons)\b/i.test(text))return {route:'free-detailed',maxTokens:1200};
  return {route:'free-standard',maxTokens:700};
 }
