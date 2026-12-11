@@ -19,16 +19,17 @@ export function plannerIntent(text){const q=text.trim().replace(/[?!.\s]+$/g,'')
 export function safeZone(value){try{if(typeof value!=='string'||value.length>80)return 'UTC';new Intl.DateTimeFormat('en-GB',{timeZone:value}).format();return value;}catch{return 'UTC';}}
 const dayKey=(t,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(t);
 const dateLabel=(t,zone)=>new Intl.DateTimeFormat('en-GB',{timeZone:zone,weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(t);
-async function schedule(tx,p,active){
+async function schedule(tx,p,active,privateOnly=false){
  const tasks=await tx.get('planner:'+p.id)||[],events=[];
  for(const [,e] of await tx.list({prefix:'event:v1:'})){
+  if(privateOnly&&(e.scope!=='personal'||e.owner!==p.id))continue;
   if(e.cancelled||!(e.owner===p.id||e.responses?.[p.id]==='attend'||e.responses?.[p.id]==='maybe'))continue;
   if(await eventVisible(tx,e,p,active))events.push({title:e.title,start:e.start,end:e.end,status:e.owner===p.id?'attend':e.responses[p.id],place:e.place||''});
  }
  return {tasks:tasks.filter(t=>!t.done).map(t=>({title:t.title,due:t.due})),events:events.sort((a,b)=>a.start-b.start)};
 }
 function range(schedule,period,now,zone){
- const target=dayKey(now+(period==='tomorrow'?DAY:0),zone);
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(now);const part=k=>Number(today.find(x=>x.type===k).value);const target=period==='tomorrow'?dayKey(Date.UTC(part('year'),part('month')-1,part('day')+1,12),'UTC'):dayKey(now,zone);
  const match=t=>period==='upcoming'?t>=now&&t<=now+7*DAY:dayKey(t,zone)===target;
  return {events:schedule.events.filter(e=>match(e.start)||period==='today'&&e.start<=now&&e.end>=now).slice(0,15),tasks:schedule.tasks.filter(t=>t.due!==null&&match(t.due)).slice(0,15),undated:period==='upcoming'?schedule.tasks.filter(t=>t.due===null).slice(0,10):[]};
 }
@@ -36,7 +37,7 @@ export function plannerAnswer(data,period,zone){const lines=['Your ASTER Planner
 async function groupAccess(tx,b,p){if(!hex(b.data?.group))return null;const g=await tx.get('g:'+b.data.group);if(!g?.members.includes(p.id)||!g.members.every(id=>b.active.includes(id)))return null;for(const id of g.members){const q=await tx.get('p:'+id);if(!q||q.deleted||(q.blocked||[]).includes(p.id)||(p.blocked||[]).includes(id))return null;}return g;}
 const syncKey=id=>'sync:v1:'+id;
 function sameMembers(a,b){return a.length===b.length&&a.every(x=>b.includes(x));}
-function syncView(s,g,id){const current=sameMembers(s.members,g.members)&&(s.epoch??0)===(g.aiEpoch||0);const responses=current?s.responses:{};const count=Object.keys(responses).length;return {id:s.id,title:s.title,slots:s.slots.map((slot,i)=>({...slot,available:Object.values(responses).filter(a=>a.includes(i)).length})),responded:count,total:g.members.length,myChoices:responses[id]||null,stale:!current,own:s.owner===id};}
+function syncView(s,g,id){const current=sameMembers(s.members,g.members)&&(s.epoch??0)===(g.aiEpoch||0);const responses=current?s.responses:{};const count=Object.keys(responses).length;return {id:s.id,title:s.title,slots:s.slots.map((slot,i)=>({...slot,available:Object.values(responses).filter(a=>a.includes(i)).length})),responded:count,total:g.members.length,myChoices:Object.hasOwn(responses,id)?responses[id]:null,stale:!current,own:s.owner===id};}
 export async function intelligenceStore(tx,b,p,now){
  const d=b.data||{},id=p.id,active=b.active||[],k=key(id),state=await tx.get(k)||defaultState();
  if(b.op==='intelligenceState')return json(state);
@@ -47,7 +48,7 @@ export async function intelligenceStore(tx,b,p,now){
   const query=clean(d.text,2000),period=plannerIntent(query),zone=safeZone(d.zone);
   const result={memoryAllowed:state.memory,notes:state.memory?retrieveMemory(state.notes,query):[],planner:null,localAnswer:null};
   if(d.plannerContext===true&&!state.planner)return err('Enable Planner access in AI settings first.',403);
-  if(state.planner&&(period||d.plannerContext===true)){const data=range(await schedule(tx,p,active),period||'upcoming',now,zone);if(period)result.localAnswer=plannerAnswer(data,period,zone);else result.planner={...data,zone,window:'next seven days'};}
+  if(state.planner&&(period||d.plannerContext===true)){const data=range(await schedule(tx,p,active),period||'upcoming',now,zone);if(period)result.localAnswer=plannerAnswer(data,period,zone);else{const privateData=range(await schedule(tx,p,active,true),'upcoming',now,zone);result.planner={events:privateData.events.slice(0,8),tasks:privateData.tasks.slice(0,8),undated:privateData.undated.slice(0,5),zone,window:'next seven days; personal events only, no shared event details'};}}
   return json(result);
  }
  if(b.op==='intelligencePlanner'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(!['today','tomorrow','upcoming'].includes(d.period))return err('Choose a time period.');const zone=safeZone(d.zone);return json({text:plannerAnswer(range(await schedule(tx,p,active),d.period,now,zone),d.period,zone),local:true});}
@@ -60,7 +61,7 @@ export async function intelligenceStore(tx,b,p,now){
   if(b.op==='syncClose'){if(g.owner!==id)return err('Only the group owner can close this poll.',403);await tx.delete(sk);return json({ok:true});}
   if(!sameMembers(s.members,g.members)||(s.epoch??0)!==(g.aiEpoch||0)||!s.slots.some(x=>x.end>now))return err('Group membership or permissions changed. Start a new poll.',409);
   if(b.op==='syncCheck'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);const data=await schedule(tx,p,active);return json({conflicts:s.slots.map(slot=>data.events.some(e=>e.start<slot.end&&e.end>slot.start))});}
-  if(b.op==='syncVote'){if(d.confirm!==true||!Array.isArray(d.choices)||d.choices.some(x=>!Number.isInteger(x)||x<0||x>=s.slots.length||s.slots[x].start<=now))return err('Confirm which times you are available.');s.responses[id]=[...new Set(d.choices)];await tx.put(sk,s);return json({proposal:syncView(s,g,id)});}
+  if(b.op==='syncVote'){if(d.confirm!==true||!Array.isArray(d.choices)||d.choices.some(x=>!Number.isInteger(x)||x<0||x>=s.slots.length||s.slots[x].start<=now))return err('Confirm which times you are available.');s.responses={...s.responses,[id]:[...new Set(d.choices)]};await tx.put(sk,s);return json({proposal:syncView(s,g,id)});}
   if(b.op==='syncWithdraw'){delete s.responses[id];await tx.put(sk,s);return json({proposal:syncView(s,g,id)});}
  }
  return err('Unknown intelligence action.',404);
