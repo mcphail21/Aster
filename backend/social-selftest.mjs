@@ -173,4 +173,22 @@ const token3=emails[2].text.split('#emailAccess=')[1];const recovered=await call
 eq((await call('me',{},recovered.cookie.split(';')[0])).body.name,'New person');
 env.PUBLIC_REGISTRATION_ENABLED='false';eq((await call('me',{},recovered.cookie.split(';')[0])).status,401);
 eq((await call('emailFinish',{token:token3})).status,503);
+// Private delivery test is enabled with one operator address; public flag stays false.
+env.AUTH_TEST_EMAIL='person@example.com';
+now+=86400000;
+eq((await call('authStatus')).body.restrictedEmailTest,true);
+const beforeTest=emails.length;
+eq((await call('emailStart',{kind:'register',email:'stranger@example.com',username:'stranger',adult:true,agree:true})).status,200);
+eq(emails.length,beforeTest);
+eq((await call('emailStart',{kind:'signin',email:'person@example.com'})).status,200);
+eq(emails.length,beforeTest+1);
+eq(emails.at(-1).from,'ASTER <onboarding@resend.dev>');
+const testToken=emails.at(-1).text.split('#emailAccess=')[1];
+env.AUTH_TEST_EMAIL='other@example.com';
+eq((await call('emailFinish',{token:testToken})).status,401);
+env.AUTH_TEST_EMAIL='person@example.com';
+const testLogin=await call('emailFinish',{token:testToken});eq(testLogin.status,200);
+const testCookie=testLogin.cookie.split(';')[0];eq((await call('me',{},testCookie)).body.username,'new_user');
+env.AUTH_TEST_EMAIL='other@example.com';eq((await call('me',{},testCookie)).status,401);
+delete env.AUTH_TEST_EMAIL;eq((await call('authStatus')).body.emailRegistration,false);
 Date.now=clock;console.log('Social beta checks passed: '+n);
