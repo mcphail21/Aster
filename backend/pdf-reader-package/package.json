@@ -1,0 +1,8 @@
+{
+  "name": "aster-document-reader-build",
+  "private": true,
+  "version": "1.0.0",
+  "dependencies": {
+    "pdfjs-dist": "6.5.438"
+  }
+}
