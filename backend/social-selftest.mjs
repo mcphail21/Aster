@@ -177,6 +177,10 @@ eq((await call('emailFinish',{token:token3})).status,503);
 env.AUTH_TEST_EMAIL='person@example.com';
 now+=86400000;
 eq((await call('authStatus')).body.restrictedEmailTest,true);
+// Existing public counters must not lock out the configured private test recipient.
+const pilotStore=instance('aster-social-v1').map;
+const emailHash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode('person@example.com'))),b=>b.toString(16).padStart(2,'0')).join('');
+pilotStore.set('auth:rate',{day:Math.floor(now/86400000),attempts:100,sent:30,ips:{},emails:{[emailHash]:3}});
 const beforeTest=emails.length;
 eq((await call('emailStart',{kind:'register',email:'stranger@example.com',username:'stranger',adult:true,agree:true})).status,200);
 eq(emails.length,beforeTest);
