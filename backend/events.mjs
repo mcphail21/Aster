@@ -63,13 +63,15 @@ async function view(tx,e,p,active){
 export async function eventStore(tx,b,p,now){
  const d=b.data||{},id=p.id,active=b.active||[];
  if(b.op==='eventList'){
-  const events=[];for(const [,e] of await tx.list({prefix:'event:v1:'}))if(await eventVisible(tx,e,p,active))events.push(await view(tx,e,p,active));
+  if(d.scope!==undefined&&!['personal','feed','group','dm'].includes(d.scope))return err('Invalid event scope.');
+  const context=d.scope==='dm'&&username(d.context)?[id,d.context].sort().join(':'):d.context;
+  const events=[];for(const [,e] of await tx.list({prefix:'event:v1:'})){if(d.scope&&e.scope!==d.scope||context&&e.context!==context)continue;if(await eventVisible(tx,e,p,active))events.push(await view(tx,e,p,active));}
   events.sort((a,c)=>a.start-c.start);return json({events});
  }
  if(b.op==='eventCreate'){
   const source=await sourceFor(tx,d,p,active);if(!source)return err('Event source unavailable or you cannot publish an event there.',404);
   let fields;try{fields=details(d,now);}catch(e){return err(e.message);}
-  const all=await tx.list({prefix:'event:v1:'});
+  const all=await tx.list({prefix:'event:v1:'});for(const [k,e] of all){if(e.end<now-30*86400000&&e.scope!=='personal'){await tx.delete(k);all.delete(k);}}
   if(source.scope!=='personal'&&[...all.values()].some(e=>e.scope===source.scope&&e.source===source.source&&e.context===source.context))return err('An event already exists for this post or message.',409);
   if(all.size>=120||[...all.values()].filter(e=>e.owner===id).length>=30)return err('Beta event capacity reached. Remove an old personal event or ask the operator.',429);
   const e={id:b.random,owner:id,...source,...fields,responses:{[id]:'attend'},created:now,updated:now,cancelled:false};
