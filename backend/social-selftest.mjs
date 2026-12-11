@@ -370,13 +370,14 @@ const gallerySource=rendered.slice(rendered.indexOf('let groupOrbitItems='),rend
 class OrbitNode {
  constructor(tag){this.tagName=tag;this.children=[];this.style={};this.attrs={};this.classList={add(){},toggle(){}};}
  append(...nodes){this.children.push(...nodes);}
+ prepend(...nodes){this.children.unshift(...nodes);}
  replaceChildren(){this.children=[];}
  setAttribute(k,v){this.attrs[k]=v;}
 }
 const orbitElements=new Map(),orbitElement=id=>{if(!orbitElements.has(id))orbitElements.set(id,new OrbitNode('div'));return orbitElements.get(id);};
 const orbitDocument={createElement:tag=>new OrbitNode(tag),createElementNS:(_,tag)=>new OrbitNode(tag)};
 let opened=null;
-const orbitTest=new Function('$','document','api','groupAvatar','task','openGroup',gallerySource+';return {groups};')(orbitElement,orbitDocument,async()=>({groups:Array.from({length:14},(_,i)=>({id:String(i),name:"Group "+i}))}),(el,g)=>{el.textContent=g.name;},fn=>fn(),id=>{opened=id;});
+const orbitTest=new Function('$','document','api','groupAvatar','task','openGroup','button',gallerySource+';return {groups};')(orbitElement,orbitDocument,async()=>({groups:Array.from({length:14},(_,i)=>({id:String(i),name:"Group "+i}))}),(el,g)=>{el.textContent=g.name;},fn=>fn(),id=>{opened=id;},(label,fn)=>{const b=new OrbitNode('button');b.textContent=label;b.onclick=fn;return b;});
 await orbitTest.groups();
 const tiles=()=>orbitElement('groupButtons').children.filter(x=>x.className==='group-tile');
 eq(tiles().length,6);eq(orbitElement('groupOrbitPage').textContent,'1 / 3');eq(orbitElement('groupOrbitPrev').disabled,true);
@@ -384,6 +385,7 @@ tiles()[0].onclick();eq(opened,'0');
 orbitElement('groupOrbitNext').onclick();eq(orbitElement('groupOrbitPage').textContent,'2 / 3');eq(tiles().length,6);
 orbitElement('groupOrbitNext').onclick();eq(tiles().length,2);eq(orbitElement('groupOrbitNext').disabled,true);tiles()[1].onclick();eq(opened,'13');
 orbitElement('groupOrbitPrev').onclick();eq(tiles().length,6);
+orbitElement('groupViewToggle').onclick();eq(orbitElement('groupButtons').hidden,true);eq(orbitElement('groupListView').hidden,false);eq(orbitElement('groupListView').children.length,14);await orbitElement('groupListView').children[9].onclick();eq(opened,'9');orbitElement('groupViewToggle').onclick();eq(orbitElement('groupButtons').hidden,false);eq(orbitElement('groupListView').hidden,true);
 // V21.3: prevent the legacy button width and percentage-height sizing regression.
 const orbitCSS=html.match(/<style>([\s\S]*?)<\/style>/)[1];
 assert.doesNotMatch(orbitCSS,/#groupButtons button\{[^}]*width:100%/);
