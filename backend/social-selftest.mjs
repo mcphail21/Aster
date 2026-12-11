@@ -1,4 +1,4 @@
-import {plannerIntent,plannerDraft,temporalContext,relativeDate,temporalAnswer,repeatRule,nextRepeat,proactiveItems,routeQuestion,selectConversation,followupQuery,retrieveMemory,pendingTaskReply} from './intelligence.mjs';
+import {plannerIntent,plannerDraft,temporalContext,relativeDate,temporalAnswer,repeatRule,nextRepeat,proactiveItems,routeQuestion,selectConversation,followupQuery,retrieveMemory,pendingTaskReply,memoryCandidate,crossChatMatches} from './intelligence.mjs';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
@@ -290,7 +290,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V31.1'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V31.2'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -640,7 +640,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V31\.1 · CONTEXTUAL INTELLIGENCE/);
+assert.match(html,/V31\.2 · INTELLIGENCE QUALITY/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -894,7 +894,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V31.1 · CONTEXTUAL INTELLIGENCE'),true);
+eq(html.includes('V31.2 · INTELLIGENCE QUALITY'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
@@ -1128,5 +1128,50 @@ eq((await call('plannerList',{},ownerCookie)).body.items.length,initial+1);
 await call('personalAI',{...payload,text:'Remind me to check the application'},ownerCookie);
 const no=await call('personalAI',{...payload,text:'No'},ownerCookie);
 eq(no.status,200);eq(no.body.localPlanner,true);eq(no.body.thread.pendingTaskDraft,undefined);eq(sent.length,before);
+}
+// V31.2: approved memory, consent-gated cross-chat retrieval, live topic research and long responses.
+{
+eq(memoryCandidate('Remember that I prefer British English').explicit,true);
+eq(memoryCandidate('Remember my password is example'),null);
+eq(memoryCandidate('I prefer short explanations').explicit,false);
+eq(memoryCandidate('What should I remember?'),null);
+const matches=crossChatMatches([{id:'a',turns:[{question:'estate agency application',answer:'do not retrieve assistant text',at:2},{question:'estate agency application secret',plannerPrivate:true}]}],'estate agency application');
+eq(matches.length,1);eq(matches[0].question,'estate agency application');eq(Object.hasOwn(matches[0],'answer'),false);
+now+=86400000;
+await call('personalForget',{},ownerCookie);await call('personalConsent',{allow:true},ownerCookie);
+eq((await call('intelligenceState',{},ownerCookie)).body.crossChat,false);
+eq((await call('intelligenceSettings',{planner:true,memory:true,crossChat:'yes'},ownerCookie)).status,400);
+const aThread=(await call('personalCreate',{},ownerCookie)).body.thread;
+const args={thread:aThread.id,consent:true,useKnowledge:false,zone:'Europe/London'};
+const before=sent.length;
+const memory=await call('personalAI',{...args,text:'Remember that I prefer short explanations'},ownerCookie);
+eq(memory.status,200);eq(memory.body.localMemory,true);eq(memory.body.route,'local-memory');eq(sent.length,before);
+eq((await call('intelligenceState',{},ownerCookie)).body.notes.length,0);
+const review={thread:aThread.id,revision:memory.body.thread.revision,accept:true};
+eq((await call('intelligenceMemoryReview',review,eventFriend)).status,409);
+eq((await call('intelligenceMemoryReview',review,ownerCookie)).status,200);
+eq((await call('intelligenceMemoryReview',review,ownerCookie)).status,409);
+eq((await call('intelligenceState',{},ownerCookie)).body.notes[0].text,'I prefer short explanations');
+const otherThread=(await call('personalCreate',{},ownerCookie)).body.thread;
+await call('personalAI',{...args,text:'The estate agency application reference is CROSS_CHAT_MARKER'},ownerCookie);
+const otherArgs={...args,thread:otherThread.id};
+await call('personalAI',{...otherArgs,text:'Discuss the estate agency application'},ownerCookie);
+eq(JSON.stringify(sent.at(-1)).includes('CROSS_CHAT_MARKER'),false);
+now+=60000;
+await call('intelligenceSettings',{planner:true,memory:true,crossChat:true},ownerCookie);
+await call('personalAI',{...otherArgs,text:'Discuss the estate agency application'},ownerCookie);
+eq(JSON.stringify(sent.at(-1)).includes('CROSS_CHAT_MARKER'),true);
+await call('intelligenceSettings',{planner:true,memory:false,crossChat:true},ownerCookie);
+await call('personalAI',{...otherArgs,text:'Discuss the estate agency application'},ownerCookie);
+eq(JSON.stringify(sent.at(-1)).includes('CROSS_CHAT_MARKER'),false);
+const sourceBefore=sourceCalls;
+eq((await call('personalAI',{...otherArgs,text:'Explain photosynthesis',researchTopic:'Photosynthesis',publicTopic:false},ownerCookie)).status,400);eq(sourceCalls,sourceBefore);
+now+=60000;
+const research=await call('personalAI',{...otherArgs,text:'Explain photosynthesis',researchTopic:'Photosynthesis',publicTopic:true},ownerCookie);
+eq(research.status,200);eq(research.body.liveResearch,true);eq(research.body.references.length,2);eq(sourceCalls,sourceBefore+2);
+eq((await call('personalRead',{thread:otherThread.id},ownerCookie)).body.thread.turns.at(-1).references.length,2);
+const longWorker=makeWorker(async()=>new Response(JSON.stringify({model:'mock/free',choices:[{message:{content:'x'.repeat(13000)},finish_reason:'length'}]})),sourceFetch);
+const response=await longWorker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:ownerCookie},body:JSON.stringify({op:'personalAI',...otherArgs,text:'Detailed answer test'})}),env);
+eq(response.status,200);const long=await response.json();eq(long.incomplete,true);eq(long.text.length,12000);eq(long.thread.turns.at(-1).answer.length,12000);eq(long.thread.turns.at(-1).incomplete,true);
 }
 Date.now=clock;console.log('Social beta checks passed: '+n);
