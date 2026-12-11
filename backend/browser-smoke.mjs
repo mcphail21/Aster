@@ -51,6 +51,9 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
     const request=route.request();
     if(!request.url().startsWith(origin+'/'))return route.abort();
     const headers=await request.allHeaders();
+    // Intercepted WebKit requests may omit browser-managed Cookie headers.
+    // Forward only the cookies actually present in this isolated browser context.
+    if(request.url().startsWith(origin+'/social/api')){const jar=await ctx.cookies(request.url());const session=jar.find(c=>c.name===cookie.slice(0,i));if(session)headers.cookie=session.name+'='+session.value;}
     const method=request.method();
     const body=request.postDataBuffer();
     const response=await worker.fetch(new Request(request.url(),{method,headers,...(method==='GET'||method==='HEAD'?{}:{body})}),env);
