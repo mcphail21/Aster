@@ -10,8 +10,8 @@ function instance(name){if(!objects.has(name)){const map=new Map();const storage
 const codes={owner:'test-owner-invite-012345678901234567890',friend:'test-friend-invite-01234567890123456789',other:'test-other-invite-012345678901234567890'};
 const env={ENABLED:'true',OPENROUTER_API_KEY:'mock',BETA_CODES:JSON.stringify(codes),QUOTA:{idFromName:x=>x,get:name=>({fetch:(url,opts)=>instance(name).q.fetch(new Request(url,opts))})}};
 const origin='https://aster-beta.example.workers.dev';let sent=[];
-let sourceCalls=0;
-const sourceFetch=async url=>{sourceCalls++;if(url.hostname==='en.wikipedia.org')return new Response(JSON.stringify({query:{pages:[{pageid:42,ns:0,title:'Photosynthesis',extract:'Photosynthesis converts light energy into chemical energy.',revisions:[{revid:123}]}]}}));if(url.hostname==='www.ebi.ac.uk')return new Response(JSON.stringify({resultList:{result:[{id:'123456',source:'MED',title:'Photosynthesis in plants',pubYear:'2024'}]}}));throw Error('Unexpected domain');};
+let sourceCalls=0, emails=[];
+const sourceFetch=async (url,opts)=>{if(String(url)==='https://api.resend.com/emails'){emails.push(JSON.parse(opts.body));return new Response(JSON.stringify({id:'mock-email'}),{status:200});}sourceCalls++;if(url.hostname==='en.wikipedia.org')return new Response(JSON.stringify({query:{pages:[{pageid:42,ns:0,title:'Photosynthesis',extract:'Photosynthesis converts light energy into chemical energy.',revisions:[{revid:123}]}]}}));if(url.hostname==='www.ebi.ac.uk')return new Response(JSON.stringify({resultList:{result:[{id:'123456',source:'MED',title:'Photosynthesis in plants',pubYear:'2024'}]}}));throw Error('Unexpected domain');};
 const worker=makeWorker(async(url,opts)=>{sent.push(JSON.parse(opts.body));return new Response(JSON.stringify({model:'mock/free',choices:[{message:{content:'A playful answer'},finish_reason:'stop'}]}));},sourceFetch);
 async function call(op,data={},cookie='',override=origin){const r=await worker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:override,'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({...data,op})}),env);return {status:r.status,body:await r.json(),cookie:r.headers.get('Set-Cookie')};}
 let n=0;const eq=(actual,expected)=>{assert.equal(actual,expected);n++;};
@@ -144,4 +144,33 @@ eq((await call('knowledgeDelete',{record:'wiki:42',version:'123'},a)).status,200
 const raw=a.split('=')[1];eq(JSON.stringify([...instance('aster-social-v1').map.entries()]).includes(raw),false);
 env.BETA_CODES=JSON.stringify({...codes,owner:'replacement-owner-012345678901234567890'});eq((await call('me',{},a)).status,401);
 now+=31*86400000;eq((await call('me',{},c)).status,401);
+// Registration is off by default, including direct API attempts.
+eq((await call('authStatus')).body.emailRegistration,false);
+eq((await call('emailStart',{kind:'register',email:'person@example.com',username:'new_user',adult:true,agree:true})).status,503);
+env.PUBLIC_REGISTRATION_ENABLED='true';env.RESEND_API_KEY='mock-email-key';env.AUTH_FROM_EMAIL='ASTER <test@example.com>';
+eq((await call('authStatus')).body.emailRegistration,true);
+const reg={kind:'register',email:'person@example.com',username:'new_user',adult:true,agree:true};
+eq((await call('emailStart',{...reg,adult:false})).status,400);
+eq((await call('emailStart',{...reg,username:'owner'})).status,200);eq(emails.length,0);
+eq((await call('emailStart',reg,'','https://evil.example')).status,403);
+eq((await call('emailStart',reg)).status,200);eq(emails.length,1);
+eq((await call('me')).status,401);
+const token=emails[0].text.split('#emailAccess=')[1];assert.match(token,/^[a-f0-9]{64}$/);
+eq(JSON.stringify([...instance('aster-social-v1').map.entries()]).includes(token),false);
+const registration=await call('emailFinish',{token});eq(registration.status,200);
+const newCookie=registration.cookie.split(';')[0];assert.match(registration.cookie,/HttpOnly; Secure; SameSite=Strict/);
+eq((await call('emailFinish',{token})).status,401);
+const newMe=(await call('me',{},newCookie)).body;eq(newMe.username,'new_user');eq(newMe.plan,'free');eq(newMe.moderator,false);
+eq((await call('profileSave',{name:'New person',bio:'',links:[],visible:true},newCookie)).status,200);
+const legacy=await login('other');eq((await call('findUser',{username:'new_user'},legacy)).status,200);
+eq((await call('personalAI',{text:'Hello',consent:true},newCookie)).status,200);
+eq((await call('logout',{},newCookie)).status,200);eq((await call('me',{},newCookie)).status,401);
+eq((await call('emailStart',{kind:'signin',email:'person@example.com'})).status,200);eq(emails.length,2);
+const token2=emails[1].text.split('#emailAccess=')[1];now+=16*60*1000;eq((await call('emailFinish',{token:token2})).status,401);
+now+=86400000;
+eq((await call('emailStart',{kind:'signin',email:'person@example.com'})).status,200);
+const token3=emails[2].text.split('#emailAccess=')[1];const recovered=await call('emailFinish',{token:token3});eq(recovered.status,200);
+eq((await call('me',{},recovered.cookie.split(';')[0])).body.name,'New person');
+env.PUBLIC_REGISTRATION_ENABLED='false';eq((await call('me',{},recovered.cookie.split(';')[0])).status,401);
+eq((await call('emailFinish',{token:token3})).status,503);
 Date.now=clock;console.log('Social beta checks passed: '+n);
