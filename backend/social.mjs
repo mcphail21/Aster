@@ -235,7 +235,10 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,html,
   const betaIds=codes.map(x=>x[0]);
   if(d.op==='emailStart'){
    const email=emailAddress(d.email),kind=d.kind;
-   if(!email||!['register','signin'].includes(kind)|| (kind==='register'&&(!newUsername(d.username)||d.adult!==true||d.agree!==true)))return err('Enter a valid email and username, and accept the adult beta and privacy conditions.');
+   if(!email)return err('Enter a valid email address.');
+   if(!['register','signin'].includes(kind))return err('Invalid sign-in action.');
+   if(kind==='register'&&!newUsername(d.username))return err('Username must be 3–24 characters, start with a lowercase letter, and contain only lowercase letters, numbers and underscores. No spaces.');
+   if(kind==='register'&&(d.adult!==true||d.agree!==true))return err('Accept the adult beta and privacy conditions.');
    if(testEmailHash&&await digest(email)!==testEmailHash)return json({ok:true,message:'If the email and account details are eligible, a one-time link will arrive shortly.'});
    const raw=random(),tokenHash=await digest(raw);
    const start=await store({op:'emailStart',kind,username:d.username,emailHash:await digest(email),tokenHash,ipHash:await digest(req.headers.get('CF-Connecting-IP')||'unknown'),betaIds});
