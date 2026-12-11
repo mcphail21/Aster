@@ -290,7 +290,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V31.2'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V32.0'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -640,7 +640,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V31\.2 · INTELLIGENCE QUALITY/);
+assert.match(html,/V32\.0 · ATTACHMENT INTELLIGENCE/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -894,7 +894,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V31.2 · INTELLIGENCE QUALITY'),true);
+eq(html.includes('V32.0 · ATTACHMENT INTELLIGENCE'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
@@ -1173,5 +1173,49 @@ eq((await call('personalRead',{thread:otherThread.id},ownerCookie)).body.thread.
 const longWorker=makeWorker(async()=>new Response(JSON.stringify({model:'mock/free',choices:[{message:{content:'x'.repeat(13000)},finish_reason:'length'}]})),sourceFetch);
 const response=await longWorker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:ownerCookie},body:JSON.stringify({op:'personalAI',...otherArgs,text:'Detailed answer test'})}),env);
 eq(response.status,200);const long=await response.json();eq(long.incomplete,true);eq(long.text.length,12000);eq(long.thread.turns.at(-1).answer.length,12000);eq(long.thread.turns.at(-1).incomplete,true);
+}
+// V32: consent, isolated attachment prompts, free vision fallback, no original-file retention.
+{
+now+=86400000;
+await call('personalForget',{},ownerCookie);await call('personalConsent',{allow:true},ownerCookie);
+await call('intelligenceSettings',{planner:true,memory:true,crossChat:true},ownerCookie);
+const thread=(await call('personalCreate',{},ownerCookie)).body.thread;
+const base={thread:thread.id,consent:true,text:'Summarise the attached material',attachmentConsent:true};
+const textAttachment={kind:'text',name:'accounts.csv',text:'item,value\nA,42\nPRIVATE_ATTACHMENT_MARKER,17'};
+const before=sent.length;
+eq((await call('personalAI',{...base,attachment:textAttachment,attachmentConsent:false},ownerCookie)).status,400);
+eq((await call('personalAI',{...base,attachment:textAttachment,plannerContext:true},ownerCookie)).status,400);
+eq((await call('personalAI',{...base,attachment:textAttachment,researchTopic:'Public topic',publicTopic:true},ownerCookie)).status,400);
+eq((await call('personalAI',{...base,attachment:textAttachment,paidFallback:true},ownerCookie)).status,400);
+eq((await call('personalAI',{...base,attachment:textAttachment},eventFriend)).status,404);
+eq((await call('personalAI',{...base,attachment:{...textAttachment,text:'x'.repeat(9001)}},ownerCookie)).status,400);
+eq(sent.length,before);
+const result=await call('personalAI',{...base,attachment:textAttachment},ownerCookie);
+eq(result.status,200);eq(result.body.route,'free-detailed');eq(sent.at(-1).model,'google/gemma-4-31b-it:free');
+eq(JSON.stringify(sent.at(-1)).includes('PRIVATE_ATTACHMENT_MARKER'),true);
+eq(JSON.stringify(sent.at(-1)).includes('accounts.csv'),false);
+const saved=(await call('personalRead',{thread:thread.id},ownerCookie)).body.thread.turns.at(-1);
+eq(saved.attachment.name,'accounts.csv');eq(saved.attachment.kind,'text');eq(saved.plannerPrivate,true);
+eq(JSON.stringify(saved).includes('PRIVATE_ATTACHMENT_MARKER'),false);
+await call('personalAI',{thread:thread.id,text:'What else?',consent:true,useKnowledge:false},ownerCookie);
+eq(JSON.stringify(sent.at(-1)).includes('PRIVATE_ATTACHMENT_MARKER'),false);
+eq(JSON.stringify(sent.at(-1)).includes('Summarise the attached material'),false);
+now+=60000;
+const jpeg='data:image/jpeg;base64,'+btoa(String.fromCharCode(255,216,255,192,0,11,8,0,1,0,1,1,1,17,0,255,217));
+const picture={kind:'image',name:'photo.jpg',image:jpeg};
+const vision=await call('personalAI',{...base,text:'What is in this photo?',attachment:picture},ownerCookie);
+eq(vision.status,200);eq(vision.body.route,'free-vision');
+eq(sent.at(-1).model,'google/gemma-4-31b-it:free');
+eq(sent.at(-1).messages.at(-1).content[1].type,'image_url');
+eq(sent.at(-1).messages.at(-1).content[1].image_url.url,jpeg);
+eq(JSON.stringify(vision.body.thread).includes(jpeg),false);
+eq(vision.body.thread.turns.at(-1).attachment.kind,'image');
+eq((await call('personalAI',{...base,attachment:{...picture,image:'https://example.com/image.jpg'}},ownerCookie)).status,400);
+eq((await call('personalAI',{...base,attachment:{...picture,image:'data:image/jpeg;base64,AAAA'}},ownerCookie)).status,400);
+now+=60000;
+const routes=[];const visionWorker=makeWorker(async(url,opts)=>{const p=JSON.parse(opts.body);routes.push(p.model);eq(p.messages.at(-1).content[1].image_url.url,jpeg);if(routes.length===1)return new Response('{}',{status:429});return new Response(JSON.stringify({model:p.model,choices:[{message:{content:'Vision fallback result'},finish_reason:'stop'}]}));},sourceFetch);
+const response=await visionWorker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:ownerCookie},body:JSON.stringify({op:'personalAI',...base,attachment:picture})}),env);
+eq(response.status,200);eq(routes.length,2);eq(routes[1],'google/gemma-4-26b-a4b-it:free');
+eq(html.includes('id="aiAttach"'),true);eq(html.includes('id="aiAttachmentConsent"'),true);
 }
 Date.now=clock;console.log('Social beta checks passed: '+n);
