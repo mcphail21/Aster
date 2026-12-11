@@ -269,7 +269,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V23'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V24'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -501,4 +501,15 @@ const failedEvents=(await (await requestLive(badStreamWorker)).text()).trim().sp
 eq(failedEvents.at(-1).type,'error');eq(failedEvents.some(x=>x.type==='done'),false);eq((await call('personalRead',{thread:liveThread.id},ownerCookie)).body.thread.turns.length,1);
 await call('personalConsent',{allow:false},ownerCookie);eq((await requestLive()).status,403);
 assert.match(rendered,/async function streamPersonal/);
+// V24.1: home-screen install assets, explicit public-claim research and retired API credentials.
+now+=86400000;
+const manifestResponse=await worker.fetch(new Request(origin+'/social/manifest.webmanifest'),env);eq(manifestResponse.status,200);
+const manifestData=await manifestResponse.json();eq(manifestData.start_url,'/social');eq(manifestData.display,'standalone');
+const iconResponse=await worker.fetch(new Request(origin+'/social/icon-180.png'),env);eq(iconResponse.status,200);eq(iconResponse.headers.get('Content-Type'),'image/png');eq(new Uint8Array(await iconResponse.arrayBuffer())[0],137);
+eq((await worker.fetch(new Request(origin+'/social/icon.svg'),env)).status,200);
+const deniedLegacy=await worker.fetch(new Request(origin+'/v1/session',{method:'POST',headers:{Authorization:'Bearer '+codes.other,'Content-Type':'application/json'},body:JSON.stringify({consent:true})}),env);eq(deniedLegacy.status,401);
+const beforePublicSource=sourceCalls,beforePublicAI=sent.length;
+eq((await call('publicClaim',{claim:'Plants use light',topic:'Photosynthesis',publicTopic:true,consent:false},ownerCookie)).status,400);eq(sourceCalls,beforePublicSource);eq(sent.length,beforePublicAI);
+const reviewedClaim=await call('publicClaim',{claim:'Plants use light',topic:'Photosynthesis',publicTopic:true,consent:true},ownerCookie);eq(reviewedClaim.status,200);eq(reviewedClaim.body.references.length,2);eq(sent.length,beforePublicAI+1);eq(JSON.stringify(sent.at(-1)).includes('not proof'),true);eq(sourceCalls,beforePublicSource+2);
+assert.match(html,/rel="manifest"/);assert.match(html,/id="claimResearchForm"/);assert.match(html,/id="groupJoinIn"/);
 Date.now=clock;console.log('Social beta checks passed: '+n);
