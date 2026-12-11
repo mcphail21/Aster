@@ -18,6 +18,14 @@ async function call(op,data={},cookie='',override=origin){const r=await worker.f
 let n=0;const eq=(actual,expected)=>{assert.equal(actual,expected);n++;};
 const rootPage=await worker.fetch(new Request(origin+'/'),env);eq(rootPage.status,302);eq(rootPage.headers.get('Location'),origin+'/social');assert.match(html,/V18\.3 · ATLAS/);assert.match(html,/id="homePreview"/);assert.match(html,/class="reference-header-art" src="data:image\/svg\+xml,/);assert.match(html,/class="reference-hero-art" src="data:image\/svg\+xml,/);assert.match(html,/id="personalForm" class="atlas-composer"/);assert.match(html,/id="reaction-agree"/);
 const page=await worker.fetch(new Request(origin+'/social'),env);eq(page.status,200);assert.match(page.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
+const pageCsp=page.headers.get('Content-Security-Policy'),pageNonce=pageCsp.match(/'nonce-([a-f0-9]{64})'/)?.[1];
+eq(typeof pageNonce,'string');eq(pageCsp.split(';').find(x=>x.trim().startsWith('script-src ')).includes("'unsafe-inline'"),false);
+eq(pageCsp.includes("script-src-attr 'none'"),true);eq(page.headers.get('Strict-Transport-Security'),'max-age=31536000');eq(page.headers.get('X-Frame-Options'),'DENY');
+eq(page.headers.get('Referrer-Policy'),'no-referrer');eq(page.headers.get('Cache-Control'),'no-store');
+eq((await page.text()).includes('<script nonce="'+pageNonce+'">'),true);
+const otherPage=await worker.fetch(new Request(origin+'/social'),env),otherNonce=otherPage.headers.get('Content-Security-Policy').match(/'nonce-([a-f0-9]{64})'/)?.[1];eq(typeof otherNonce,'string');eq(otherNonce===pageNonce,false);
+const denied=await worker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:'https://evil.example','Content-Type':'application/json'},body:'{"op":"me"}'}),env);eq(denied.status,403);eq(denied.headers.get('Cache-Control'),'no-store');eq(denied.headers.get('X-Frame-Options'),'DENY');
+
 eq((await call('me')).status,401);
 eq((await call('login',{invite:codes.owner,adult:true,agree:true},'','https://evil.example')).status,403);
 eq((await call('login',{invite:codes.owner,adult:false,agree:true})).status,400);
