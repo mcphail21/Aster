@@ -121,8 +121,21 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await click(a,'[data-drawer="intelligence"]');await a.locator('#personalSettings').waitFor({state:'visible'});
   await fits(a,'Intelligence settings');
   assert.equal(await a.locator('#intelligenceProactiveAllowed').isChecked(),true);
+  await load(a,'personal');
+  await a.locator('#aiAttachmentInput').setInputFiles({name:'sample.csv',mimeType:'text/csv',buffer:Buffer.from('item,value\nA,42\nB,17')});await idle(a);
+  await a.locator('#aiAttachmentPreview').waitFor({state:'visible'});await contains(a,'#aiAttachmentName','sample.csv');
+  await fits(a,'attachment preview');
+  await click(a,'#personalForm button[type="submit"]');await contains(a,'#personalChatStatus','Confirm attachment sharing');assert.equal(providerCalls,1);
+  await a.locator('#aiAttachmentConsent').check();await click(a,'#personalForm button[type="submit"]');
+  await contains(a,'#personalTurns','sample.csv');assert.equal(providerCalls,2);assert.equal(await a.locator('#aiAttachmentPreview').isVisible(),false);
+  const data=await a.evaluate(()=>{const c=document.createElement('canvas');c.width=64;c.height=64;const x=c.getContext('2d');x.fillStyle='#2255cc';x.fillRect(0,0,64,64);return c.toDataURL('image/jpeg').split(',')[1];});
+  await a.locator('#aiAttachmentInput').setInputFiles({name:'blue.jpg',mimeType:'image/jpeg',buffer:Buffer.from(data,'base64')});await idle(a);
+  await a.locator('#aiAttachmentImage').waitFor({state:'visible'});await a.locator('#aiAttachmentConsent').check();
+  await click(a,'#personalForm button[type="submit"]');await contains(a,'#personalTurns','blue.jpg');assert.equal(providerCalls,3);
+  assert.equal(await a.locator('#aiAttachmentPreview').isVisible(),false);
+  await load(a,'personal');await contains(a,'#personalTurns','blue.jpg');
   assert.deepEqual(errors,[]);
-  passed++;console.log(name+' mobile browser smoke passed: posts, reactions, comments, QR, DMs, groups, AI, Planner and navigation.');
+  passed++;console.log(name+' mobile browser smoke passed: posts, reactions, comments, QR, DMs, groups, AI, Planner, attachments and navigation.');
  }finally{await browser.close();}
 }
 assert.ok(passed>0,'No browser selected');
