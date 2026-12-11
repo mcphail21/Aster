@@ -188,6 +188,7 @@ export async function socialStore(storage,request){
    }
    if(b.op==='dmSend'){
     const text=clean(d.text,1000);if(!text||typeof d.text!=='string'||d.text.length>1000)return err('Write a message of up to 1,000 characters.');
+    const existing=t.messages.find(m=>m.id===b.random);if(existing)return existing.from===id&&existing.text===text?json({ok:true,duplicate:true}):err('Submission identifier already used.',409);
     const last=await get('dm:last:'+id)||0;if(now-last<1000)return err('Please slow down.',429);
     t.seq++;t.messages.push({id:b.random,from:id,text,at:now,seq:t.seq});t.messages=t.messages.slice(-40);
     await put(key,t);await put('dm:last:'+id,now);await notify(tx,q.id,id,'message',id,b.random,now);return json({ok:true});
@@ -355,6 +356,7 @@ export async function socialStore(storage,request){
   }
   if(b.op==='send'||b.op==='postAI'){
    const text=clean(d.text,b.op==='send'?500:1500);if(!text)return err('Write a message.');
+   if(b.op==='send'){const existing=g.messages.find(m=>m.id===b.random);if(existing)return existing.user===id&&existing.kind==='human'&&existing.text===text?json({ok:true,duplicate:true}):err('Submission identifier already used.',409);}
    if((g.last[id]||0)>now-750)return err('Please slow down.',429);
    g.last[id]=now;
    if(b.op==='postAI'){if(d.contextual===true&&(!await groupContextReady(g,b.active,get)||d.epoch!==(g.aiEpoch||0)||d.revision!==(g.aiRevision||0)))return err('Group AI permissions or memory changed. Reply not published.',409);const question=clean(d.question,500);if(!question)return err('Missing question.');append(g,{id:b.random,user:id,name:p.name,text:question,at:now,kind:'question'});append(g,{id:b.invite,user:'aster',name:'ASTER',text,at:now,kind:'ai',mode:d.mode});}
@@ -422,7 +424,11 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,strea
  if(emailSession){if(authMode==='off'||!registered.includes(session.id)||reserved(session.id,codes.map(x=>x[0])))return err('Sign in again.',401);}
  else if(!invite||await digest(invite)!==session.stamp)return err('Sign in again.',401);
  const active=[...new Set([...codes.map(x=>x[0]),...(authMode!=='off'?registered:[])])];
- const common={id:session.id,hash,stamp:session.stamp,data:d,random:random(),invite:random(),active,entitlement:planFor(env,session.id)};
+ // A client submission token is scoped to the authenticated account and operation.
+ const retryable=['send','dmSend','feedCreate'].includes(d.op);
+ if(retryable&&d.requestId!==undefined&&(typeof d.requestId!=='string'||!/^[a-f0-9]{32}$/.test(d.requestId)))return err('Invalid submission identifier.');
+ const submissionId=retryable&&d.requestId?await digest('submission:v1:'+session.id+':'+d.op+':'+d.requestId):null;
+ const common={id:session.id,hash,stamp:session.stamp,data:d,random:submissionId||random(),invite:random(),active,entitlement:planFor(env,session.id)};
  const op=d.op;
  if(op==='logout'||op==='logoutAll'||op==='accountDelete'){const r=await store({...common,op});if(!r.ok)return r;return json({ok:true},200,{'Set-Cookie':cookie('',0)});}
  if(op==='publicClaim'){
