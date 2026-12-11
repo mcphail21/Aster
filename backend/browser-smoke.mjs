@@ -92,6 +92,17 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    const width=await p.evaluate(()=>({viewport:document.documentElement.clientWidth,document:document.documentElement.scrollWidth}));
    assert.ok(width.document<=width.viewport+2,label+' horizontal overflow: '+JSON.stringify(width));
   }
+  // Simulate unavailable optional document assets at startup. Social and Planner navigation must still work.
+  let documentRequests=0;
+  await a.route('**/social/document-assets/**',async route=>{documentRequests++;await route.abort();});
+  await load(a,'home');await fits(a,'home');
+  await click(a,'#homeMessages');await a.locator('#inbox').waitFor({state:'visible'});
+  await click(a,'[data-tab="home"]');await a.locator('#home').waitFor({state:'visible'});
+  await click(a,'#homePlanner');await a.locator('#planner').waitFor({state:'visible'});
+  await click(a,'[data-tab="home"]');await a.locator('#home').waitFor({state:'visible'});
+  assert.equal(documentRequests,0,'Optional document parser must not load during startup or navigation');
+  assert.deepEqual(errors,[]);
+  await a.unroute('**/social/document-assets/**');
   await load(a,'home');await fits(a,'home');
   await click(a,'[data-tab="feed"]');await fits(a,'feed');
   await click(a,'#composePost');await a.locator('#postText').fill('Browser smoke post');
