@@ -9,7 +9,14 @@ const DAY=86400000;
 const key=id=>'intelligence:v1:'+id;
 const defaultState=()=>({planner:false,memory:true,proactive:true,notes:[]});
 const words=s=>new Set((s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[]).filter(w=>!['the','and','what','how','for','with','this','that','about','from','have','please','could','would','you','are','can'].includes(w)));
-export function retrieveMemory(notes,query,limit=5){const q=words(query);return notes.map(note=>({note,score:[...words(note.title+' '+note.text)].filter(w=>q.has(w)).length})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.note.updated-a.note.updated).slice(0,limit).map(x=>({title:x.note.title,text:x.note.text}));}
+// V31.1: relevance and recency are deterministic; only permitted same-thread data is used.
+const overlap=(a,b)=>[...a].filter(w=>b.has(w)).length;
+export function followupQuery(query,turns=[]){const q=clean(query,2000);if(!/^(?:yes\b|no\b|okay\b|ok\b|continue\b|next\b|carry on\b|go on\b|do it\b|what about\b|why\b|how about\b|explain more\b|tell me more\b|and\b|can you expand\b|what do you mean\b|how much\b|how long\b|what else\b)/i.test(q))return q;
+ const recent=turns.filter(t=>!t.plannerPrivate).slice(-2).map(t=>clean(t.question,500));return [q,...recent].join(' ').slice(0,3000);}
+export function retrieveMemory(notes,query,limit=5){const q=words(query);return notes.map(note=>({note,score:3*overlap(words(note.title),q)+overlap(words(note.text),q)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.note.updated-a.note.updated).slice(0,limit).map(x=>({title:x.note.title,text:x.note.text}));}
+export function selectConversation(turns,query){const safe=turns.filter(t=>!t.plannerPrivate&&typeof t.question==='string'&&typeof t.answer==='string');const q=words(followupQuery(query,safe)),recent=safe.slice(-4),older=safe.slice(0,-4).map((t,i)=>({t,i,score:3*overlap(words(t.question),q)+overlap(words(t.answer),q)})).filter(x=>x.score>0).sort((a,b)=>b.score-a.score||b.i-a.i).slice(0,2);
+ const chosen=[...older.map(x=>x.t),...recent].sort((a,b)=>safe.indexOf(a)-safe.indexOf(b));let budget=11000;const result=[];for(const t of chosen.slice().reverse()){const question=clean(t.question,1000),answer=clean(t.answer,Math.min(1700,Math.max(0,budget-question.length-60)));if(!question||!answer||budget<question.length+answer.length+60)continue;budget-=question.length+answer.length+60;result.unshift({question,answer,at:t.at});}return result;}
+export function pendingTaskReply(query,draft){if(!draft||typeof draft.title!=='string')return null;const q=clean(query,2000).toLowerCase().replace(/[.!?]+$/g,'').trim();if(/^(?:yes|yes please|yeah|yep|okay|ok|do it|add it|save it|go ahead|please do|confirm)$/.test(q))return {localAnswer:'Review your existing task below and confirm it to save. Nothing has been added yet.',taskDraft:draft};if(/^(?:no|no thanks|no thank you|cancel|never mind|not now)$/.test(q))return {localAnswer:'Task suggestion dismissed. Nothing has been added to your Planner.',taskDraft:null};return null;}
 export function routeQuestion(text,mode='auto'){
  if(mode==='quick')return {route:'free-quick',maxTokens:350};
  if(mode==='think'||(mode==='auto'&&/\b(?:solve|derive|prove|debug|formal proof|multi-step reasoning|calculate precisely|check the maths|mathematical proof|reason through|optimise|optimize)\b/i.test(text)))return {route:'free-reasoning',maxTokens:1800};
@@ -84,7 +91,8 @@ export async function intelligenceStore(tx,b,p,now){
  if(b.op==='intelligenceForget'){if(!state.notes.some(n=>n.id===d.note))return err('Memory not found.',404);state.notes=state.notes.filter(n=>n.id!==d.note);await tx.put(k,state);return json(state);}
  if(b.op==='intelligenceContext'){ // internal-only, never exposed directly by the HTTP allowlist
   const query=clean(d.text,2000),period=plannerIntent(query),zone=safeZone(d.zone);
-  const result={memoryAllowed:state.memory,notes:state.memory?retrieveMemory(state.notes,query):[],planner:null,localAnswer:null};
+  const result={memoryAllowed:state.memory,notes:state.memory?retrieveMemory(state.notes,clean(d.memoryQuery,3000)||query):[],planner:null,localAnswer:null};
+  const followup=pendingTaskReply(query,d.pendingTaskDraft);if(followup)return json({...result,...followup});
   // Drafting does not read the Planner or send data to a provider, even if context was requested.
   const clockAnswer=temporalAnswer(query,now,zone);if(clockAnswer){result.localAnswer=clockAnswer;result.localTemporal=true;return json(result);}
   const draft=plannerDraft(query);if(draft){const date=relativeDate(draft.title,now,zone);result.taskDraft={...draft,date};result.localAnswer='I can add this to your Planner: '+draft.title+'. '+(date?'Suggested date: '+fullDate(Date.parse(date+'T12:00:00Z'),'UTC')+'. ':'')+'Review the date and choose a time if needed. Nothing has been saved yet.';return json(result);}
@@ -94,7 +102,7 @@ export async function intelligenceStore(tx,b,p,now){
   return json(result);
  }
  if(b.op==='intelligencePlanner'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(!['today','tomorrow','upcoming'].includes(d.period))return err('Choose a time period.');const zone=safeZone(d.zone);return json({text:plannerAnswer(range(await schedule(tx,p,active),d.period,now,zone),d.period,zone),local:true});}
- if(b.op==='intelligenceTask'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(d.confirm!==true)return err('Confirm the task before saving.');return accountStore(tx,{...b,op:'plannerAdd',data:{title:d.title,due:d.due,dateOnly:d.dateOnly,repeat:d.repeat,zone:d.zone}},p,now);}
+ if(b.op==='intelligenceTask'){if(!state.planner)return err('Enable Planner access in AI settings first.',403);if(d.confirm!==true)return err('Confirm the task before saving.');let thread=null,threadKey=null;if(d.thread!==undefined){if(!hex(d.thread))return err('Invalid conversation.');threadKey='personal:v1:'+id+':'+d.thread;thread=await tx.get(threadKey);if(!thread||!thread.pendingTaskDraft||thread.revision!==d.revision)return err('This task suggestion has changed or already been saved. Reopen the conversation.',409);}const saved=await accountStore(tx,{...b,op:'plannerAdd',data:{title:d.title,due:d.due,dateOnly:d.dateOnly,repeat:d.repeat,zone:d.zone}},p,now);if(saved.ok&&thread){delete thread.pendingTaskDraft;thread.revision=(thread.revision||0)+1;await tx.put(threadKey,thread);return json({...await saved.json(),thread});}return saved;}
  if(b.op.startsWith('sync')){
   const g=await groupAccess(tx,b,p);if(!g)return err('Group unavailable.',404);const sk=syncKey(g.id);let s=await tx.get(sk);
   if(b.op==='syncList')return json({owner:g.owner===id,proposal:s&&s.slots.some(x=>x.end>now)?syncView(s,g,id):null});
