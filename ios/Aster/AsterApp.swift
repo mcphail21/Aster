@@ -81,7 +81,7 @@ struct AsterView: View {
     @State private var remaining: Int?
     @State private var orbit = false
     @State private var speaker = AVSpeechSynthesizer()
-    private let blue = Color(red: 0.34, green: 0.78, blue: 1)
+    private let blue = Color(red: 0.10, green: 0.58, blue: 1)
     var body: some View {
         VStack(spacing: 12) {
             HStack {
@@ -94,7 +94,7 @@ struct AsterView: View {
                     Ellipse().stroke(blue.opacity(0.7),lineWidth: 1).frame(width: 53,height: 25).rotationEffect(.degrees(orbit ? 360 : 0))
                     Image(systemName: "sparkle").font(.system(size: 29)).foregroundStyle(blue).shadow(color: blue.opacity(0.7), radius: 10)
                 }.accessibilityHidden(true)
-                Text("A S T E R").font(.headline)
+                Text("A S T E R").font(.headline).foregroundStyle(LinearGradient(colors: [.white, Color(red: 0.60, green: 0.67, blue: 0.76), .white], startPoint: .top, endPoint: .bottom))
                 Spacer()
                 Button { lines = []; speaker.stopSpeaking(at: .immediate) } label: { Image(systemName: "square.and.pencil").font(.title3) }.disabled(busy || !ready).accessibilityLabel("New conversation")
             }.padding(.horizontal)
@@ -102,7 +102,7 @@ struct AsterView: View {
             if let remaining { Text("\(remaining) model requests left today").font(.caption).foregroundStyle(.secondary) }
             if !ready {
                 Spacer()
-                Text("Beyond the ordinary.").font(.system(.largeTitle, design: .serif))
+                Text("Ask ASTER").font(.system(.largeTitle, design: .default).weight(.semibold))
                 Text("Private, invitation-only text beta.").foregroundStyle(.secondary)
                 SecureField("Beta invitation", text: $invite).textInputAutocapitalization(.never).autocorrectionDisabled().padding().background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 14))
                 Toggle("I agree to send my messages and recent context to the ASTER backend, OpenRouter and AI providers. Avoid sensitive information.", isOn: $consent).font(.footnote)
@@ -137,7 +137,7 @@ struct AsterView: View {
             if !message.isEmpty { Text(message).font(.footnote).foregroundStyle(.orange).accessibilityLabel(message) }
             Text("Experimental AI · Verify important information").font(.caption2).foregroundStyle(.secondary)
         }.padding(16).frame(maxWidth: .infinity,maxHeight: .infinity)
-        .background { LinearGradient(colors: [Color(red: 0.04,green: 0.11,blue: 0.20),.black], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
+        .background { LinearGradient(colors: [Color(red: 0.025,green: 0.07,blue: 0.14),.black,.black], startPoint: .top, endPoint: .bottom).ignoresSafeArea() }
         .onAppear { if !reduceMotion { withAnimation(.linear(duration: 15).repeatForever(autoreverses: false)) { orbit = true } } }
     }
     @MainActor private func connect() async {
