@@ -290,7 +290,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V32.0'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V32.1'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -640,7 +640,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V32\.0 · ATTACHMENT INTELLIGENCE/);
+assert.match(html,/V32\.1 · DOCUMENT INTELLIGENCE/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -894,7 +894,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V32.0 · ATTACHMENT INTELLIGENCE'),true);
+eq(html.includes('V32.1 · DOCUMENT INTELLIGENCE'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
@@ -1181,7 +1181,7 @@ await call('personalForget',{},ownerCookie);await call('personalConsent',{allow:
 await call('intelligenceSettings',{planner:true,memory:true,crossChat:true},ownerCookie);
 const thread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const base={thread:thread.id,consent:true,text:'Summarise the attached material',attachmentConsent:true};
-const textAttachment={kind:'text',name:'accounts.csv',text:'item,value\nA,42\nPRIVATE_ATTACHMENT_MARKER,17'};
+const textAttachment={kind:'text',name:'accounts.csv',text:'item,value\nA,42\nPRIVATE_ATTACHMENT_MARKER,17',coverage:'PARTIAL EXTRACT: sample rows only'};
 const before=sent.length;
 eq((await call('personalAI',{...base,attachment:textAttachment,attachmentConsent:false},ownerCookie)).status,400);
 eq((await call('personalAI',{...base,attachment:textAttachment,plannerContext:true},ownerCookie)).status,400);
@@ -1189,13 +1189,14 @@ eq((await call('personalAI',{...base,attachment:textAttachment,researchTopic:'Pu
 eq((await call('personalAI',{...base,attachment:textAttachment,paidFallback:true},ownerCookie)).status,400);
 eq((await call('personalAI',{...base,attachment:textAttachment},eventFriend)).status,404);
 eq((await call('personalAI',{...base,attachment:{...textAttachment,text:'x'.repeat(9001)}},ownerCookie)).status,400);
+eq((await call('personalAI',{...base,attachment:{...textAttachment,coverage:'x'.repeat(401)}},ownerCookie)).status,400);
 eq(sent.length,before);
 const result=await call('personalAI',{...base,attachment:textAttachment},ownerCookie);
 eq(result.status,200);eq(result.body.route,'free-detailed');eq(sent.at(-1).model,'google/gemma-4-31b-it:free');
 eq(JSON.stringify(sent.at(-1)).includes('PRIVATE_ATTACHMENT_MARKER'),true);
 eq(JSON.stringify(sent.at(-1)).includes('accounts.csv'),false);
 const saved=(await call('personalRead',{thread:thread.id},ownerCookie)).body.thread.turns.at(-1);
-eq(saved.attachment.name,'accounts.csv');eq(saved.attachment.kind,'text');eq(saved.plannerPrivate,true);
+eq(saved.attachment.name,'accounts.csv');eq(saved.attachment.kind,'text');eq(saved.plannerPrivate,true);eq(saved.attachment.coverage,'PARTIAL EXTRACT: sample rows only');eq(JSON.stringify(sent.at(-1)).includes('PARTIAL EXTRACT: sample rows only'),true);
 eq(JSON.stringify(saved).includes('PRIVATE_ATTACHMENT_MARKER'),false);
 await call('personalAI',{thread:thread.id,text:'What else?',consent:true,useKnowledge:false},ownerCookie);
 eq(JSON.stringify(sent.at(-1)).includes('PRIVATE_ATTACHMENT_MARKER'),false);
