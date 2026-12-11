@@ -246,6 +246,17 @@ eq(creatorReply.status,200);eq(creatorReply.body.platformInfo,true);eq(creatorRe
 const rendered=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 assert.match(html,/id="personalConsentPanel"/);
 assert.doesNotMatch(rendered,/confirm\("Allow ASTER to save your conversations/);
+assert.match(html,/id="personalThinking"[^>]+hidden/);
+assert.match(html,/class="planet-sphere"/);
+assert.match(html,/class="planet-satellite"/);
+assert.match(html,/@keyframes info-orbit/);
+assert.ok(html.indexOf('id="personalThinking"')<html.indexOf('id="personalForm"'));
+assert.ok(html.indexOf('id="personalThinking"')>html.indexOf('id="personalTurns"'));
+const sender=rendered.slice(rendered.indexOf('async function sendPersonal()'),rendered.indexOf('$("profileForm").onsubmit'));
+assert.doesNotMatch(sender,/notice\("ASTER is thinking/);
+assert.match(sender,/pending=pendingPersonal\(text\)/);
+assert.match(sender,/await revealPersonal\(/);
+assert.match(sender,/finally\{setPersonalThinking\(false\)\}/);
 const formatter=rendered.slice(rendered.indexOf('function appendInline('),rendered.indexOf('function renderPersonal('));
 class FormatNode{constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.textContent='';}append(...nodes){this.children.push(...nodes);}}
 const fakeDoc={createElement:tag=>new FormatNode(tag),createTextNode:text=>({textContent:text})};
@@ -261,4 +272,8 @@ const statusReply=await call('personalAI',{thread:identityThread.id,text:'How de
 eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V20'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
+const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
+let painted="";const reducedTarget={replaceChildren(){painted="";}};
+const reveal=new Function('window','renderAssistant',revealSource+';return revealPersonal;')({matchMedia:()=>({matches:true})},(_,value)=>{painted=value;});
+await reveal(reducedTarget,'**Complete** answer');eq(painted,'**Complete** answer');
 Date.now=clock;console.log('Social beta checks passed: '+n);
