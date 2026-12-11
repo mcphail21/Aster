@@ -24,7 +24,19 @@ eq((await call('login',{invite:codes.owner,adult:false,agree:true})).status,400)
 eq((await call('login',{invite:'wrong',adult:true,agree:true})).status,401);
 const login=async(id,ref)=>{const r=await call('login',{invite:codes[id],adult:true,agree:true,ref});eq(r.status,200);assert.match(r.cookie,/HttpOnly; Secure; SameSite=Strict; Max-Age=2592000/);return r.cookie.split(';')[0];};
 const a=await login('owner'),ref=(await call('me',{},a)).body.referral,b=await login('friend',ref),c=await login('other');
-eq((await call('me',{},a)).status,200);eq((await call('me',{},b)).body.referred,true);
+eq((await call('me',{},a)).status,200);
+ // ASTER Connect uses the authenticated account, never a requested identity.
+ eq((await call('friendQR')).status,401);
+ eq((await call('friendQR',{},a,'https://evil.example')).status,403);
+ const friendCode=await call('friendQR',{username:'other'},a);
+ eq(friendCode.status,200);eq(friendCode.body.url,origin+'/social?view=friends&connect=owner');
+ eq(friendCode.body.rows.length,friendCode.body.size);
+ eq(friendCode.body.rows.every(row=>row.length===friendCode.body.size&&/^[01]+$/.test(row)),true);
+ eq((await call('friendQR',{},b)).body.url,origin+'/social?view=friends&connect=friend');
+ eq((await call('friends',{},b)).body.requests.length,0);
+ eq((await call('friends',{},a)).body.outgoing.length,0);
+ for(const id of ['friendShowQR','friendQRCanvas','friendScan','friendShare','friendLinkForm','friendConnectStatus'])eq(html.includes('id="'+id+'"'),true);
+eq((await call('me',{},b)).body.referred,true);
 const ownerPlan=(await call('me',{},a)).body;eq(ownerPlan.plan,'premium');eq(ownerPlan.subscriptionStatus,'complimentary_preview');eq(ownerPlan.dailyLimit,16);eq(ownerPlan.monthlyPricePence,1000);eq(ownerPlan.billingEnabled,false);
 const freePlan=(await call('me',{plan:'premium',entitlement:{plan:'premium',dailyLimit:999}},b)).body;eq(freePlan.plan,'free');eq(freePlan.dailyLimit,8);eq(freePlan.billingEnabled,false);
 eq((await call('upgrade',{plan:'premium'},b)).status,404);
