@@ -60,12 +60,12 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
     await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
    });
    const page=await ctx.newPage();
-   page.on('pageerror',e=>errors.push(name+': '+e.message));
+   page.on('pageerror',e=>errors.push(name+': '+e.message+' '+(e.stack||'')));
    return page;
   }
   const a=await userPage(owner),b=await userPage(friend);
   const idle=p=>p.waitForFunction(()=>document.getElementById('workStatus').hidden,undefined,{timeout:15000});
-  async function load(p,view){await p.goto(origin+'/social?view='+view);await p.locator('#'+view).waitFor({state:'visible'});await idle(p);}
+  async function load(p,view){if(p.url().startsWith(origin+'/'))await p.waitForLoadState('networkidle');await p.goto(origin+'/social?view='+view);await p.locator('#'+view).waitFor({state:'visible'});await idle(p);}
   async function click(p,selector){await p.locator(selector).click();await idle(p);}
   async function contains(p,selector,value){await p.waitForFunction(({selector,value})=>document.querySelector(selector)?.textContent.includes(value),{selector,value},{timeout:15000});}
   async function fits(p,label){
