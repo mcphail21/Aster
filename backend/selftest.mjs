@@ -38,5 +38,14 @@ data=undefined;let blanks=0;const blankWorker=makeWorker(async()=>{blanks++;retu
 data=undefined;let refusals=0;const refusalWorker=makeWorker(async()=>{refusals++;return replyMock(null,'content_filter');});ck((await refusalWorker.fetch(mk(),env)).status===422&&refusals===1&&data.total===1);
 data=undefined;let limited=0;const limitedWorker=makeWorker(async()=>{limited++;return new Response('{}',{status:429});});ck((await limitedWorker.fetch(mk(),env)).status===429&&limited===1&&data.total===1);
 data={day:new Date(day).toISOString().slice(0,10),total:39,users:{}};blanks=0;ck((await blankWorker.fetch(mk(),env)).status===429&&blanks===1&&data.total===40);
+// A fallback is part of the original logical request, even at the individual limit.
+data={day:new Date(day).toISOString().slice(0,10),total:7,users:{tester:{n:7,m:2,minute:Math.floor(day/60000)}}};
+let lastAttempts=0;const lastWorker=makeWorker(async()=>++lastAttempts===1?replyMock(null,'length'):replyMock('Recovered at limit'));
+const last=await lastWorker.fetch(mk(),env);ck(last.status===200);ck((await last.json()).remaining===0);ck(lastAttempts===2&&data.total===9&&data.users.tester.n===8&&data.users.tester.m===3);
+const dailyLimit=await lastWorker.fetch(mk(),env);ck(dailyLimit.status===429);ck((await dailyLimit.json()).reason==='daily');ck(lastAttempts===2);
+data=undefined;const minuteWorker=makeWorker(async()=>replyMock('OK'));for(let i=0;i<3;i++)ck((await minuteWorker.fetch(mk(),env)).status===200);
+const minuteLimit=await minuteWorker.fetch(mk(),env);ck(minuteLimit.status===429);ck((await minuteLimit.json()).reason==='minute');
+data={day:new Date(day).toISOString().slice(0,10),total:40,users:{}};const sharedLimit=await minuteWorker.fetch(mk(),env);ck(sharedLimit.status===429);ck((await sharedLimit.json()).reason==='shared');
+ck(reserve(undefined,'tester',day,'free',true).ok===false);
 Date.now=originalNow;
 console.log('Backend checks passed: '+n);
