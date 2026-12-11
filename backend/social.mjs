@@ -33,7 +33,7 @@ const err=(message,status=400)=>json({error:message},status);
 const cookie=(token,age)=>COOKIE+'='+token+'; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age='+age;
 const cookieToken=req=>(req.headers.get('Cookie')||'').split(';').map(x=>x.trim()).find(x=>x.startsWith(COOKIE+'='))?.slice(COOKIE.length+1)||'';
 const member=(g,id)=>g&&g.members.includes(id);
-const view=(g,id)=>({id:g.id,name:g.name,mode:g.mode,owner:g.owner===id,members:g.members.length,invite:g.owner===id?g.invite:null});
+const view=(g,id)=>({id:g.id,name:g.name,mode:g.mode,owner:g.owner===id,members:g.members.length,avatar:g.avatar||'',invite:g.owner===id?g.invite:null});
 function append(g,msg){g.messages.push({...msg,aiEpoch:g.aiEpoch||0});g.messages=g.messages.slice(-40);}
 function resetGroupAI(g){g.aiConsent=[];g.aiMemory=[];g.aiEpoch=(g.aiEpoch||0)+1;g.aiRevision=(g.aiRevision||0)+1;}
 async function groupContextReady(g,active,get){
@@ -61,6 +61,7 @@ function avatarData(value){
  if(bytes.length<20||bytes.charCodeAt(0)!==255||bytes.charCodeAt(1)!==216||bytes.charCodeAt(bytes.length-2)!==255||bytes.charCodeAt(bytes.length-1)!==217)throw Error('Invalid JPEG picture.');
  return value;
 }
+function groupAvatarData(value){if(typeof value!=='string'||value.length>12000)throw Error('Group picture too large.');return avatarData(value);}
 export async function socialStore(storage,request){
  const b=await request.json(), now=Date.now();
  return storage.transaction(async tx=>{
@@ -232,7 +233,8 @@ export async function socialStore(storage,request){
   if(b.op==='create'){
    const name=clean(d.name,60);if(!name||!hex(b.random)||!hex(b.invite))return err('Enter a group name.');
    if(ids.length>=20)return err('Closed beta group capacity reached.',429);
-   const g={id:b.random,name,owner:id,invite:b.invite,mode:'Neutral',members:[id],messages:[],last:{}};
+   let avatar='';try{if(d.avatar!==undefined)avatar=groupAvatarData(d.avatar);}catch(e){return err(e.message);}
+   const g={id:b.random,name,avatar,owner:id,invite:b.invite,mode:'Neutral',members:[id],messages:[],last:{}};
    await put('g:'+g.id,g);await put('i:'+g.invite,g.id);await put('groups',[...ids,g.id]);return json({group:view(g,id)});
   }
   if(b.op==='join'){
@@ -251,6 +253,7 @@ export async function socialStore(storage,request){
    if(prior.length>=20)return err('Too many pending invitations.',429);
    q.groupInvites=[...prior,{group:g.id,from:id,version:g.invite}];await put('p:'+q.id,q);return json({ok:true});
   }
+  if(b.op==='groupAvatar'){if(g.owner!==id)return err('Group owner only.',403);try{g.avatar=groupAvatarData(d.avatar);}catch(e){return err(e.message);}await put(key,g);return json({group:view(g,id)});}
   if(b.op==='read')return json({group:view(g,id),ai:await groupAIView(g,id,b.active,get),messages:g.messages.filter(m=>!(p.blocked||[]).includes(m.user))});
   if(b.op==='groupAIConsent'){
    if(typeof d.allow!=='boolean')return err('Choose whether to share group context.');
@@ -312,7 +315,7 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,html,
  if(env.ENABLED!=='true'||!codes||!env.QUOTA||!env.OPENROUTER_API_KEY)return err('Beta unavailable.',503);
  if(!/^application\/json(?:;|$)/i.test(req.headers.get('Content-Type')||''))return err('JSON required.',415);
  let d,bytes=0;try{const reader=req.body.getReader();let s='';const dec=new TextDecoder('utf-8',{fatal:true});while(true){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>44000){await reader.cancel();return err('Request too large.',413);}s+=dec.decode(value,{stream:true});}s+=dec.decode();d=JSON.parse(s);if(!d||typeof d!=='object'||Array.isArray(d))throw Error();}catch{return err('Invalid request.');}
- if(bytes>8192&&d.op!=='profileSave')return err('Request too large.',413);
+ if(bytes>8192&&!['profileSave','create','groupAvatar'].includes(d.op))return err('Request too large.',413);
  const stub=env.QUOTA.get(env.QUOTA.idFromName('aster-social-v1'));
  const store=body=>stub.fetch('https://social.internal/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
  const authMode=emailMode(env),testEmailHash=authMode==='test'?await digest(emailAddress(env.AUTH_TEST_EMAIL)):null;
@@ -394,7 +397,7 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,html,
   const saved=await store({...common,op:'postAI',data:{group:d.group,text:answer.text,question,mode,contextual:!!groupAI?.contextual,epoch:groupAI?.epoch,revision:groupAI?.revision}});if(!saved.ok)return saved;return json({ok:true,remaining:answer.remaining,messageId:common.invite});
  }
  if(op==='groupQR'){const r=await store({...common,op:'read'});if(!r.ok)return r;const g=(await r.json()).group;if(!g.owner||!hex(g.invite))return err('Group owner only.',403);const url=u.origin+'/social?view=groups#join='+g.invite;const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount();return json({size:n,rows:Array.from({length:n},(_,y)=>Array.from({length:n},(_,x)=>qr.isDark(y,x)?'1':'0').join(''))});}
- const allowed=['personalState','personalSettings','personalConsent','personalCreate','personalRead','personalDelete','personalForget','feedList','feedCreate','feedDelete','feedReact','feedComment','feedCommentDelete','feedReport','feedModerate','profileSave','profileView','profileFollow','profileReport','profileModerate','knowledgeSearch','knowledgeStats','knowledgeReview','knowledgeApprove','knowledgeDelete','findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','groupAIConsent','groupMemoryAdd','groupMemoryDelete','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
+ const allowed=['personalState','personalSettings','personalConsent','personalCreate','personalRead','personalDelete','personalForget','feedList','feedCreate','feedDelete','feedReact','feedComment','feedCommentDelete','feedReport','feedModerate','profileSave','profileView','profileFollow','profileReport','profileModerate','knowledgeSearch','knowledgeStats','knowledgeReview','knowledgeApprove','knowledgeDelete','findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','groupAIConsent','groupMemoryAdd','groupMemoryDelete','groupAvatar','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
  if(!allowed.includes(op))return err('Unknown action.',404);
  return store({...common,op});
 }
