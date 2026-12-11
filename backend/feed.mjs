@@ -1,4 +1,4 @@
-import {visiblePage} from './pages.mjs';
+import {visiblePage,pageStaff,pageCanPost,feedCategories,localMatch} from './pages.mjs';
 // V18 closed-beta feed. All operations run in the authenticated social storage transaction.
 const validId=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const clean=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
@@ -26,22 +26,25 @@ export async function feedStore(tx,b,p,now){
  async function postView(post){
   const q=await user(post.author);if(!q)return null;const page=post.page?await visiblePage(tx,b,p,post.page):null;if(post.page&&!page)return null;
   const reactors=[];for(const r of post.reactions||[])if(await canSee(r.user))reactors.push(r);
-  const comments=[];for(const c of post.comments||[]){if(c.hidden||!await canSee(c.author))continue;const a=await user(c.author);comments.push({id:c.id,author:c.author,name:a.name,text:c.text,at:c.at,own:c.author===id,canDelete:c.author===id||post.author===id});}
+  const comments=[];for(const c of post.comments||[]){if(c.hidden||!await canSee(c.author))continue;const a=await user(c.author);comments.push({id:c.id,author:c.author,name:a.name,text:c.text,at:c.at,own:c.author===id,canDelete:c.author===id||post.author===id||pageStaff(page,id)});}
   const mine=reactors.find(r=>r.user===id)||{};
-  return {id:post.id,author:post.author,name:q.name,avatar:q.avatar||'',page:page?{id:page.id,name:page.name,type:page.type}:null,text:post.text,photo:post.photo?await get('feed:photo:'+post.id)||'':'',saved:saved.includes(post.id),at:post.at,own:post.author===id,canDelete:post.author===id||page?.owner===id,sparks:reactors.filter(r=>r.spark).length,relays:reactors.filter(r=>r.relay).length,agree:reactors.filter(r=>r.vote==='agree').length,disagree:reactors.filter(r=>r.vote==='disagree').length,mine:{spark:!!mine.spark,relay:!!mine.relay,vote:mine.vote||''},comments};
+  return {id:post.id,author:post.author,name:q.name,avatar:q.avatar||'',page:page?{id:page.id,name:page.name,type:page.type,verified:!!page.verified,area:page.area||''}:null,text:post.text,photo:post.photo?await get('feed:photo:'+post.id)||'':'',saved:saved.includes(post.id),at:post.at,own:post.author===id,canDelete:post.author===id||pageStaff(page,id),canPin:pageStaff(page,id),pinned:page?.pinned===post.id,sparks:reactors.filter(r=>r.spark).length,relays:reactors.filter(r=>r.relay).length,agree:reactors.filter(r=>r.vote==='agree').length,disagree:reactors.filter(r=>r.vote==='disagree').length,mine:{spark:!!mine.spark,relay:!!mine.relay,vote:mine.vote||''},comments};
  }
  async function getPost(key){if(!validId(key))return null;return await get('post:'+key);}
  const publishAllowed=p.visible===true&&!p.profileSuspended;
  if(b.op==='feedList'){
-  const mode=d.mode||'discover';if(!['discover','following','profile','saved','search','friends','public','community','business','news','page'].includes(mode))return err('Unknown feed.');
+  const mode=d.mode||'discover';if(!['discover','following','profile','saved','search','friends','public','community','business','news','page','custom','local'].includes(mode))return err('Unknown feed.');
   if(mode==='profile'&&!await canSee(d.username))return err('Profile unavailable.',404);
   const query=clean(d.query,100).toLowerCase();if(mode==='search'&&!query)return err('Enter a search term.');
   if(mode==='page'&&!await visiblePage(tx,b,p,d.page))return err('Page unavailable.',404);
+  const prefs=await get('feed:preferences:'+id)||{categories:feedCategories,area:''};const area=clean(d.area,80)||prefs.area;
   const items=[];
   for(const key of ids.slice().reverse()){
    const post=await getPost(key);if(!post||post.hidden||!await canSee(post.author))continue;
    const page=post.page?await visiblePage(tx,b,p,post.page):null;if(post.page&&!page)continue;
    if(mode==='page'&&post.page!==d.page)continue;
+   if(mode==='local'&&(!page||!localMatch(page.area,area)))continue;
+   if(mode==='custom'){const cats=prefs.categories;if(page?!cats.includes(page.type)&&!(cats.includes('following')&&page.followers.includes(id)):!cats.includes('people')&&!(cats.includes('friends')&&(p.friends||[]).includes(post.author))&&!(cats.includes('following')&&(p.following||[]).includes(post.author))&&post.author!==id)continue;}
    if(['public','community','business','news'].includes(mode)&&page?.type!==mode)continue;
    if(mode==='friends'&&(page||post.author!==id&&!(p.friends||[]).includes(post.author)))continue;
    let via=null,activityAt=post.at;
@@ -54,11 +57,11 @@ export async function feedStore(tx,b,p,now){
    }
    const v=await postView(post);if(v)items.push({...v,via,activityAt});
   }
-  items.sort((a,c)=>c.activityAt-a.activityAt);return json({posts:items.slice(0,20),canPublish:publishAllowed,limited:items.length>20});
+  items.sort((a,c)=>(mode==='page'?Number(c.pinned)-Number(a.pinned):0)||c.activityAt-a.activityAt);return json({posts:items.slice(0,20),canPublish:publishAllowed,limited:items.length>20});
  }
  if(b.op==='feedCreate'){
   if(!publishAllowed)return err('Enable profile visibility before publishing to ASTER.',403);
-  let page=null;if(d.page){page=await visiblePage(tx,b,p,d.page);if(!page||!(page.owner===id||(['public','community'].includes(page.type)&&page.followers.includes(id))))return err('You cannot publish to this page.',403);}
+  let page=null;if(d.page){page=await visiblePage(tx,b,p,d.page);if(!page||!pageCanPost(page,id))return err('You cannot publish to this page.',403);}
   let photo;try{photo=photoData(d.photo);}catch(e){return err(e.message);}
   const text=clean(d.text,2000);if((!text&&!photo)||typeof d.text!=='string'||d.text.length>2000)return err('Write a post of up to 2,000 characters or attach a photo.');
   if(ids.length>=120)return err('Beta feed capacity reached. Delete an older post first.',429);
@@ -71,12 +74,13 @@ export async function feedStore(tx,b,p,now){
  const post=await getPost(d.post);
  if(!post)return err('Post unavailable.',404);
  if(b.op==='feedModerate'){if(id!=='owner')return err('Forbidden.',403);if(typeof d.hidden!=='boolean')return err('Invalid moderation action.');post.hidden=d.hidden;await put('post:'+post.id,post);return json({ok:true});}
- if(b.op==='feedDelete'){if(post.author!==id&&(!post.page||(await get('socialPage:'+post.page))?.owner!==id))return err('Only the author or page owner can delete this post.',403);await del('post:'+post.id);await del('feed:photo:'+post.id);await put('feed:ids',ids.filter(x=>x!==post.id));return json({ok:true});}
+ if(b.op==='feedDelete'){if(post.author!==id&&(!post.page||!pageStaff(await get('socialPage:'+post.page),id)))return err('Only the author or page owner can delete this post.',403);await del('post:'+post.id);await del('feed:photo:'+post.id);await put('feed:ids',ids.filter(x=>x!==post.id));return json({ok:true});}
  if(b.op==='feedReportedPhoto'){if(id!=='owner')return err('Forbidden.',403);const reports=await get('reports')||[];if(!reports.some(r=>r.kind==='feedPost'&&r.post===post.id&&r.id===d.report))return err('Report unavailable.',404);return json({photo:await get('feed:photo:'+post.id)||''});}
  if(post.hidden||!await canSee(post.author)||post.page&&!await visiblePage(tx,b,p,post.page))return err('Post unavailable.',404);
  if(b.op==='feedGet')return json({post:await postView(post)});
  if(b.op==='feedSave'){if(typeof d.enabled!=='boolean')return err('Invalid save action.');const next=saved.filter(x=>x!==post.id&&ids.includes(x));if(d.enabled){if(next.length>=60)return err('Saved post limit reached.',429);next.push(post.id);}await put('feed:saved:'+id,next);return json({ok:true});}
  if(b.op==='feedReact'){
+  if(post.page&&(await get('socialPage:'+post.page))?.banned?.includes(id))return err('You cannot participate in this group.',403);
   if(!publishAllowed)return err('Enable your profile before interacting.',403);
   if(!['spark','relay','agree','disagree'].includes(d.action)||typeof d.enabled!=='boolean')return err('Invalid reaction.');
   const r=post.reactions.find(x=>x.user===id)||{user:id,spark:false,relay:false,vote:'',relayAt:0};const changed=d.action==='spark'?!r.spark:d.action==='relay'?!r.relay:r.vote!==d.action;
@@ -88,6 +92,7 @@ export async function feedStore(tx,b,p,now){
   await put('post:'+post.id,post);if(d.enabled&&changed)await notify(tx,post.author,id,d.action,post.id,b.random,now);return json({post:await postView(post)});
  }
  if(b.op==='feedComment'){
+  if(post.page&&(await get('socialPage:'+post.page))?.banned?.includes(id))return err('You cannot participate in this group.',403);
   if(!publishAllowed)return err('Enable your profile before commenting.',403);
   const text=clean(d.text,500);if(!text||typeof d.text!=='string'||d.text.length>500)return err('Write a comment of up to 500 characters.');
   if(post.comments.length>=40)return err('Beta comment capacity reached.',429);
@@ -96,7 +101,7 @@ export async function feedStore(tx,b,p,now){
  }
  if(b.op==='feedCommentDelete'){
   const c=post.comments.find(x=>x.id===d.comment);if(!c)return err('Comment unavailable.',404);
-  if(c.author!==id&&post.author!==id&&id!=='owner')return err('Forbidden.',403);
+  if(c.author!==id&&post.author!==id&&id!=='owner'&&!(post.page&&pageStaff(await get('socialPage:'+post.page),id)))return err('Forbidden.',403);
   post.comments=post.comments.filter(x=>x.id!==c.id);await put('post:'+post.id,post);return json({ok:true});
  }
  if(b.op==='feedReport'){
