@@ -64,6 +64,7 @@ export async function feedStore(tx,b,p,now){
   let page=null;if(d.page){page=await visiblePage(tx,b,p,d.page);if(!page||!pageCanPost(page,id))return err('You cannot publish to this page.',403);}
   let photo;try{photo=photoData(d.photo);}catch(e){return err(e.message);}
   const text=clean(d.text,2000);if((!text&&!photo)||typeof d.text!=='string'||d.text.length>2000)return err('Write a post of up to 2,000 characters or attach a photo.');
+  const existing=await getPost(b.random);if(existing){const originalPhoto=existing.photo?await get('feed:photo:'+existing.id)||'':'';if(existing.author!==id||existing.page!==(page?.id||null)||existing.text!==text||originalPhoto!==photo)return err('Submission identifier already used.',409);if(existing.hidden)return err('Post unavailable.',404);return json({post:await postView(existing),duplicate:true});}
   if(ids.length>=120)return err('Beta feed capacity reached. Delete an older post first.',429);
   const recent=await get('feed:last:'+id)||0;if(now-recent<1500)return err('Please slow down.',429);
   const post={id:b.random,author:id,page:page?.id||null,text,photo:!!photo,at:now,reactions:[],comments:[]};if(photo)await put('feed:photo:'+post.id,photo);
