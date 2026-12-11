@@ -216,9 +216,21 @@ eq((await call('personalDelete',{thread:thread.id},friendCookie)).status,404);
 eq((await call('personalAI',{thread:thread.id,text:'steal',consent:true},friendCookie)).status,404);
 eq((await call('personalSave',{thread:thread.id,answer:'forged',question:'test',revision:0},ownerCookie)).status,404);
 eq((await call('personalAI',{thread:thread.id,text:'first private question',consent:false},ownerCookie)).status,400);
+const beforePermission=sent.length;
+eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
+eq((await call('personalAI',{thread:thread.id,text:'first private question',consent:true},ownerCookie)).status,403);
+eq(sent.length,beforePermission);
+eq((await call('personalConsent',{allow:'true'},ownerCookie)).status,400);
+eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
+eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,true);
+eq((await call('personalState',{},friendCookie)).body.sharingAllowed,false);
 const first=await call('personalAI',{thread:thread.id,text:'first private question',consent:true,useKnowledge:false},ownerCookie);eq(first.status,200);eq(first.body.thread.turns.length,1);eq(first.body.thread.title,'first private question');eq(JSON.stringify(sent.at(-1)).includes('Banter'),true);eq(JSON.stringify(sent.at(-1)).includes('Prefer British English private marker'),true);
 const second=await call('personalAI',{thread:thread.id,text:'What did I ask?',consent:true,useKnowledge:false},ownerCookie);eq(second.status,200);eq(second.body.thread.turns.length,2);eq(JSON.stringify(sent.at(-1)).includes('first private question'),true);
 eq((await call('personalRead',{thread:thread.id},ownerCookie)).body.thread.turns.length,2);
+eq((await call('personalConsent',{allow:false},ownerCookie)).body.sharingAllowed,false);
+const beforeRevoke=sent.length;
+eq((await call('personalAI',{thread:thread.id,text:'Do not send',consent:true},ownerCookie)).status,403);eq(sent.length,beforeRevoke);
+eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 eq((await call('personalState',{},friendCookie)).body.threads.length,0);eq((await call('personalState',{},friendCookie)).body.memory.length,0);
 const stateless=await call('personalAI',{text:'Separate question',consent:true,useKnowledge:false},friendCookie);eq(stateless.status,200);eq(JSON.stringify(sent.at(-1)).includes('first private question'),false);eq(JSON.stringify(sent.at(-1)).includes('private marker'),false);
 eq((await call('personalDelete',{thread:thread.id},ownerCookie)).status,200);eq((await call('personalRead',{thread:thread.id},ownerCookie)).status,404);
@@ -232,6 +244,8 @@ const creatorReply=await call('personalAI',{text:'Who developed you?',consent:tr
 eq(creatorReply.status,200);eq(creatorReply.body.platformInfo,true);eq(creatorReply.body.text.includes('founder'),true);eq(sent.length,beforeIdentity);
 // Exercise the actual rendered formatter, without a browser or external calls.
 const rendered=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+assert.match(html,/id="personalConsentPanel"/);
+assert.doesNotMatch(rendered,/confirm\("Allow ASTER to save your conversations/);
 const formatter=rendered.slice(rendered.indexOf('function appendInline('),rendered.indexOf('function renderPersonal('));
 class FormatNode{constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.textContent='';}append(...nodes){this.children.push(...nodes);}}
 const fakeDoc={createElement:tag=>new FormatNode(tag),createTextNode:text=>({textContent:text})};
@@ -240,6 +254,8 @@ const target=new FormatNode('div');format(target,['## Heading','**Bold** and *it
 eq(target.children[0].tagName,'H4');eq(target.children[1].children.some(x=>x.tagName==='STRONG'&&x.textContent==='Bold'),true);eq(target.children[1].children.some(x=>x.tagName==='EM'),true);eq(target.children[2].tagName,'UL');eq(target.children[2].children.length,2);eq(target.children[3].children[0].textContent,'<img src=x onerror=alert(1)>');
 
 const identityReply=await call('personalAI',{text:'Who are you?',consent:true},ownerCookie);eq(identityReply.status,200);eq(identityReply.body.platformInfo,true);eq(identityReply.body.text.includes('ASTER'),true);eq(identityReply.body.text.includes('OpenRouter'),true);
+eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
+eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
 eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V20'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
