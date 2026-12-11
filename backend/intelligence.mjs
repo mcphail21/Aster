@@ -49,8 +49,9 @@ export async function intelligenceStore(tx,b,p,now){
  if(b.op==='intelligenceContext'){ // internal-only, never exposed directly by the HTTP allowlist
   const query=clean(d.text,2000),period=plannerIntent(query),zone=safeZone(d.zone);
   const result={memoryAllowed:state.memory,notes:state.memory?retrieveMemory(state.notes,query):[],planner:null,localAnswer:null};
+  // Drafting does not read the Planner or send data to a provider, even if context was requested.
+  const draft=plannerDraft(query);if(draft){result.taskDraft=draft;result.localAnswer='I can add this to your Planner: '+draft.title+'. Review the task and choose a due date or time if needed. Nothing has been saved yet.';return json(result);}
   if(d.plannerContext===true&&!state.planner)return err('Enable Planner access in AI settings first.',403);
-  const draft=plannerDraft(query);if(draft&&!d.plannerContext){result.taskDraft=draft;result.localAnswer='I can add this to your Planner: '+draft.title+'. Review the task and choose a due date or time if needed. Nothing has been saved yet.';return json(result);}
   if(period&&!state.planner){result.localAnswer='Enable Planner access in Personal AI settings to answer questions about your actual schedule. No Planner data was read.';return json(result);}
   if(state.planner&&(period||d.plannerContext===true)){const data=range(await schedule(tx,p,active),period||'upcoming',now,zone);if(period)result.localAnswer=plannerAnswer(data,period,zone);else{const privateData=range(await schedule(tx,p,active,true),'upcoming',now,zone);result.planner={events:privateData.events.slice(0,8),tasks:privateData.tasks.slice(0,8),undated:privateData.undated.slice(0,5),zone,window:'next seven days; personal events only, no shared event details'};}}
   return json(result);
