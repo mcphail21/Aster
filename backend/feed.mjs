@@ -3,6 +3,13 @@ const validId=x=>typeof x==='string'&&/^[a-f0-9]{64}$/.test(x);
 const clean=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
 const json=(x,status=200)=>new Response(JSON.stringify(x),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
 const err=(error,status=400)=>json({error},status);
+export async function notify(tx,to,from,kind,ref,id,now){
+ if(to===from)return;
+ const key='notifications:'+to,items=await tx.get(key)||[];
+ // Coalesce unread repeats for the same actor, event and destination.
+ const remaining=items.filter(x=>x.read||x.from!==from||x.kind!==kind||x.ref!==ref);
+ remaining.push({id,from,kind,ref,at:now,read:false});await tx.put(key,remaining.slice(-60));
+}
 export async function feedStore(tx,b,p,now){
  const id=p.id,d=b.data||{},get=k=>tx.get(k),put=(k,v)=>tx.put(k,v),del=k=>tx.delete(k);
  const ids=await get('feed:ids')||[], profiles=new Map([[id,p]]);
@@ -51,20 +58,20 @@ export async function feedStore(tx,b,p,now){
  if(b.op==='feedReact'){
   if(!publishAllowed)return err('Enable your profile before interacting.',403);
   if(!['spark','relay','agree','disagree'].includes(d.action)||typeof d.enabled!=='boolean')return err('Invalid reaction.');
-  const r=post.reactions.find(x=>x.user===id)||{user:id,spark:false,relay:false,vote:'',relayAt:0};
+  const r=post.reactions.find(x=>x.user===id)||{user:id,spark:false,relay:false,vote:'',relayAt:0};const changed=d.action==='spark'?!r.spark:d.action==='relay'?!r.relay:r.vote!==d.action;
   if(d.action==='spark')r.spark=d.enabled;
   else if(d.action==='relay'){if(d.enabled&&!r.relay)r.relayAt=now;r.relay=d.enabled;}
   else if(d.enabled)r.vote=d.action;else if(r.vote===d.action)r.vote='';
   post.reactions=post.reactions.filter(x=>x.user!==id);
   if(r.spark||r.relay||r.vote)post.reactions.push(r);
-  await put('post:'+post.id,post);return json({post:await postView(post)});
+  await put('post:'+post.id,post);if(d.enabled&&changed)await notify(tx,post.author,id,d.action,post.id,b.random,now);return json({post:await postView(post)});
  }
  if(b.op==='feedComment'){
   if(!publishAllowed)return err('Enable your profile before commenting.',403);
   const text=clean(d.text,500);if(!text||typeof d.text!=='string'||d.text.length>500)return err('Write a comment of up to 500 characters.');
   if(post.comments.length>=40)return err('Beta comment capacity reached.',429);
   const recent=await get('comment:last:'+id)||0;if(now-recent<1000)return err('Please slow down.',429);
-  post.comments.push({id:b.random,author:id,text,at:now});await put('post:'+post.id,post);await put('comment:last:'+id,now);return json({post:await postView(post)});
+  post.comments.push({id:b.random,author:id,text,at:now});await put('post:'+post.id,post);await put('comment:last:'+id,now);await notify(tx,post.author,id,'comment',post.id,b.random,now);return json({post:await postView(post)});
  }
  if(b.op==='feedCommentDelete'){
   const c=post.comments.find(x=>x.id===d.comment);if(!c)return err('Comment unavailable.',404);
