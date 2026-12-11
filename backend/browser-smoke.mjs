@@ -105,11 +105,16 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await contains(a,'#personalChatStatus','Temporal Intelligence');assert.equal(providerCalls,0);
   await a.locator('#personalQuestion').fill('Explain gravity');await click(a,'#personalForm button[type="submit"]');await contains(a,'#personalTurns','Browser test AI reply.');assert.equal(providerCalls,1);
   await a.locator('#personalQuestion').fill('I need to phone the agent tomorrow');await click(a,'#personalForm button[type="submit"]');
+  await load(a,'personal');
+  await a.getByRole('button',{name:'Review Planner task'}).waitFor({state:'visible'});
+  await a.locator('#personalQuestion').fill('Yes');await click(a,'#personalForm button[type="submit"]');
+  await contains(a,'#personalChatStatus','Planner');assert.equal(providerCalls,1);
   await a.getByRole('button',{name:'Review Planner task'}).click();await idle(a);
   assert.match(await a.locator('#intelligenceTaskDue').inputValue(),/^\d{4}-\d{2}-\d{2}$/);
   assert.equal(await a.locator('#personalForm').isVisible(),false);
   await fits(a,'Planner task review');
   await click(a,'#intelligenceTaskForm button[type="submit"]');await contains(a,'#intelligencePlanAnswer','Private task saved');
+  await click(a,'#closeIntelligenceTools');assert.equal(await a.getByRole('button',{name:'Review Planner task'}).count(),0);
   assert.equal(providerCalls,1);
   await load(a,'planner');await contains(a,'#plannerList','phone the agent tomorrow');await fits(a,'planner');
   await click(a,'#homeProfileMenu');await a.locator('#profileDrawer').waitFor({state:'visible'});
