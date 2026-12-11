@@ -115,6 +115,17 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await contains(a,'#membershipDetails','not services currently on sale');
   assert.equal(await a.locator('body').getAttribute('data-membership-style'),'preview');
   await a.locator('#membershipAppearance').selectOption('max');
+  await contains(a,'#planRadianceCrest','Preview · Max');
+  assert.equal(await a.locator('#planRadianceCrest svg ellipse').count(),3);
+  assert.equal(await a.locator('#aiRadianceCrest svg ellipse').count(),3);
+  assert.equal(await a.locator('#homeRadianceCrest svg ellipse').count(),3);
+  const maxGlow=await a.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--member-glow').trim());
+  await a.locator('#membershipAppearance').selectOption('pro');
+  assert.equal(await a.locator('#planRadianceCrest svg ellipse').count(),2);
+  await a.locator('#membershipAppearance').selectOption('premium');
+  assert.equal(await a.locator('#planRadianceCrest svg ellipse').count(),1);
+  assert.notEqual(await a.locator('body').evaluate(el=>getComputedStyle(el).getPropertyValue('--member-glow').trim()),maxGlow);
+  await a.locator('#membershipAppearance').selectOption('max');
   assert.equal(await a.locator('body').getAttribute('data-membership-style'),'max');
   await contains(a,'#membershipAppearanceNote','No change to your membership');
   await contains(a,'#planCurrent','complimentary preview');
@@ -130,7 +141,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await click(a,'[data-tab="feed"]');await fits(a,'feed');
   await click(a,'#composePost');await a.locator('#postText').fill('Browser smoke post');
   await click(a,'#publishPost');await contains(a,'#feedPosts','Browser smoke post');
-  await load(b,'feed');await contains(b,'#feedPosts','Browser smoke post');await contains(b,'#feedPosts .member-badge','Beta preview');assert.equal(await b.locator('body').getAttribute('data-membership-style'),'free');
+  await load(b,'feed');await contains(b,'#feedPosts','Browser smoke post');assert.equal(await b.locator('#feedPosts .feed-post').first().getAttribute('data-public-radiance'),'preview');assert.equal(await b.locator('#feedPosts .member-badge svg ellipse').count(),1);await contains(b,'#feedPosts .member-badge','Beta preview');assert.equal(await b.locator('body').getAttribute('data-membership-style'),'free');
   await click(b,'#feedPosts [data-action="spark"]');
   assert.equal(await b.locator('#feedPosts [data-action="spark"]').getAttribute('aria-pressed'),'true');
   await click(b,'#feedPosts .post-opinions summary');
