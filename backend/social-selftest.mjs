@@ -376,8 +376,7 @@ class OrbitNode {
 const orbitElements=new Map(),orbitElement=id=>{if(!orbitElements.has(id))orbitElements.set(id,new OrbitNode('div'));return orbitElements.get(id);};
 const orbitDocument={createElement:tag=>new OrbitNode(tag),createElementNS:(_,tag)=>new OrbitNode(tag)};
 let opened=null;
-const orbitTest=new Function('
-,'document','api','groupAvatar','task','openGroup',gallerySource+';return {groups};')(orbitElement,orbitDocument,async()=>({groups:Array.from({length:14},(_,i)=>({id:String(i),name:"Group "+i}))}),(el,g)=>{el.textContent=g.name;},fn=>fn(),id=>{opened=id;});
+const orbitTest=new Function('$','document','api','groupAvatar','task','openGroup',gallerySource+';return {groups};')(orbitElement,orbitDocument,async()=>({groups:Array.from({length:14},(_,i)=>({id:String(i),name:"Group "+i}))}),(el,g)=>{el.textContent=g.name;},fn=>fn(),id=>{opened=id;});
 await orbitTest.groups();
 const tiles=()=>orbitElement('groupButtons').children.filter(x=>x.className==='group-tile');
 eq(tiles().length,6);eq(orbitElement('groupOrbitPage').textContent,'1 / 3');eq(orbitElement('groupOrbitPrev').disabled,true);
