@@ -610,8 +610,19 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V25\.2 SOCIAL PLANNER/);
+assert.match(html,/V25\.3 SOCIAL PLANNER/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
+// V25.3: settings gets the entire conversation viewport, and returns to chat.
+assert.match(html,/#groupSettings\{flex:1 1 0;min-height:0;max-height:none;overflow:auto/);
+assert.match(html,/#conversation\.group-settings-open > #messages,#conversation\.group-settings-open > #sendForm,#conversation\.group-settings-open > #groupThinking,#conversation\.group-settings-open > #groupChatStatus\{display:none!important\}/);
+assert.match(html,/id="groupSettingsDone">Done/);
+assert.match(rendered,/\$\("leaveGroup"\)\.textContent=g\.owner\?"Delete group":"Leave group"/);
+const settingsSource=rendered.slice(rendered.indexOf('function closeGroupSettings()'),rendered.indexOf('async function openGroup('));
+const settingsNodes=new Map(),settingsClasses=new Set(),settingsAttributes={};let blurred=false;
+const settingsNode=id=>{if(!settingsNodes.has(id))settingsNodes.set(id,{hidden:true,scrollTop:123,open:true,classList:{add:x=>settingsClasses.add(x),remove:x=>settingsClasses.delete(x)},setAttribute:(k,v)=>{settingsAttributes[k]=v;},blur:()=>{blurred=true;}});return settingsNodes.get(id);};
+const settingsActions=new Function('$',settingsSource+';return {setGroupSettings,closeGroupSettings};')(settingsNode);
+settingsActions.setGroupSettings(true);eq(settingsNode('groupSettings').hidden,false);eq(settingsClasses.has('group-settings-open'),true);eq(settingsNode('groupSettings').scrollTop,0);eq(blurred,true);eq(settingsAttributes['aria-expanded'],'true');
+settingsActions.closeGroupSettings();eq(settingsNode('groupSettings').hidden,true);eq(settingsClasses.has('group-settings-open'),false);eq(settingsAttributes['aria-expanded'],'false');eq(settingsNode('groupAISettings').open,false);
 Date.now=clock;console.log('Social beta checks passed: '+n);
