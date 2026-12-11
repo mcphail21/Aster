@@ -17,5 +17,7 @@ jobs:
         run: node selftest.mjs
       - name: Private beta backend tests
         run: node backend/selftest.mjs
+      - name: Social beta access and messaging tests
+        run: node backend/social-selftest.mjs
       - name: Python training script syntax
         run: python3 -m py_compile train_lora.py
