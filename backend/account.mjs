@@ -16,7 +16,9 @@ export async function accountStore(tx,b,p,now){
    const title=clean(d.title,200);if(!title||typeof d.title!=='string'||d.title.length>200||!hex(b.random))return err('Enter a task of up to 200 characters.');
    if(items.length>=40)return err('Planner is full. Remove a completed task first.',429);
    if(d.due!==null&&(!Number.isSafeInteger(d.due)||d.due<now-86400000||d.due>now+5*366*86400000))return err('Choose a valid reminder date.');
-   items.push({id:b.random,title,due:d.due,done:false,created:now});
+   if(d.dateOnly!==undefined&&typeof d.dateOnly!=='boolean')return err('Invalid date preference.');
+   if(d.dateOnly===true&&d.due===null)return err('Choose a due date.');
+   items.push({id:b.random,title,due:d.due,...(d.dateOnly===true?{dateOnly:true}:{}),done:false,created:now});
   }else{
    const index=items.findIndex(x=>x.id===d.item);if(index<0)return err('Task not found.',404);
    if(b.op==='plannerDelete')items.splice(index,1);
