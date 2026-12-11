@@ -1,4 +1,4 @@
-import {plannerIntent,plannerDraft,temporalContext,relativeDate,temporalAnswer,repeatRule,nextRepeat,proactiveItems} from './intelligence.mjs';
+import {plannerIntent,plannerDraft,temporalContext,relativeDate,temporalAnswer,repeatRule,nextRepeat,proactiveItems,routeQuestion} from './intelligence.mjs';
 import assert from 'node:assert/strict';
 import {webcrypto} from 'node:crypto';
 if(!globalThis.crypto)globalThis.crypto=webcrypto;
@@ -290,7 +290,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V30.4.1'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V31.0'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -640,7 +640,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V30\.5 · RELIABILITY/);
+assert.match(html,/V31\.0 · ADVANCED INTELLIGENCE/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -894,7 +894,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V30.5 · RELIABILITY'),true);
+eq(html.includes('V31.0 · ADVANCED INTELLIGENCE'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
@@ -1075,5 +1075,22 @@ eq(attempts.length,2);eq(attempts[0].requestId,attempts[1].requestId);
 await client.api('dmSend',{username:'friend',text:'test'});
 eq(attempts[2].requestId!==attempts[0].requestId,true);
 eq(html.includes('Post published. Feed refresh failed'),true);
+}
+// V31 model routing and reasoning-provider fallback with isolated mocked responses.
+{
+eq(routeQuestion('Solve this equation','auto').route,'free-reasoning');
+eq(routeQuestion('Solve this equation','quick').route,'free-quick');
+eq(routeQuestion('Solve this equation','deep').route,'free-detailed');
+eq(routeQuestion('Hello','think').maxTokens,1800);
+eq(routeQuestion('Hello','auto').route,'free-standard');
+eq(html.includes('value="think"'),true);
+now+=86400000;
+const models=[];
+const reasoningWorker=makeWorker(async(url,opts)=>{const payload=JSON.parse(opts.body);models.push(payload.model);if(models.length===1)return new Response('{}',{status:404});return new Response(JSON.stringify({model:payload.model,choices:[{message:{content:'Reasoning fallback answer'},finish_reason:'stop'}]}));},sourceFetch);
+const thread=(await call('personalCreate',{},ownerCookie)).body.thread;
+await call('personalConsent',{allow:true},ownerCookie);
+const response=await reasoningWorker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',Cookie:ownerCookie},body:JSON.stringify({op:'personalAI',thread:thread.id,text:'Solve this reasoning problem',consent:true,useKnowledge:false,answerMode:'think'})}),env);
+eq(response.status,200);const result=await response.json();eq(result.route,'free-reasoning');eq(result.model,'google/gemma-4-31b-it:free');
+eq(models.join(','),'nvidia/nemotron-3-ultra-550b-a55b:free,google/gemma-4-31b-it:free');
 }
 Date.now=clock;console.log('Social beta checks passed: '+n);
