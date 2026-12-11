@@ -120,10 +120,10 @@ export async function socialStore(storage,request){
   if(!session||session.expires<=now||session.id!==b.id||session.stamp!==b.stamp)return err('Sign in again.',401);
   const id=session.id,p=await get('p:'+id);if(!p||p.deleted)return err('Account unavailable.',401);
   const d=b.data||{};
-  if(['accountExport','accountDelete','plannerList','plannerAdd','plannerUpdate','plannerDelete','operatorStats'].includes(b.op))return accountStore(tx,b,p,now);
+  if(['accountExport','accountDelete','plannerList','plannerAdd','plannerUpdate','plannerDelete','operatorStats','operatorRemoveReported'].includes(b.op))return accountStore(tx,b,p,now);
   if(b.op.startsWith('feed'))return feedStore(tx,b,p,now);
   if(b.op.startsWith('knowledge'))return knowledgeStore(tx,b,id,now);
-  if(b.op==='logout'){await del('s:'+b.hash);p.sessions=p.sessions.filter(h=>h!==b.hash);await put('p:'+id,p);return json({ok:true});}
+  if(b.op==='logout'||b.op==='logoutAll'){const hashes=b.op==='logoutAll'?p.sessions:[b.hash];for(const h of hashes)await del('s:'+h);p.sessions=p.sessions.filter(h=>!hashes.includes(h));await put('p:'+id,p);return json({ok:true});}
   // Personal AI is account-scoped; neither group members nor the operator can read it via the API.
   if(['personalState','personalSettings','personalConsent','personalCreate','personalRead','personalDelete','personalForget','personalPrepare','personalSave'].includes(b.op)){
    const key='personal:v1:'+id, state=await get(key)||{mode:'Neutral',memory:[],threads:[]};
@@ -410,7 +410,7 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,strea
  const active=[...new Set([...codes.map(x=>x[0]),...(authMode!=='off'?registered:[])])];
  const common={id:session.id,hash,stamp:session.stamp,data:d,random:random(),invite:random(),active,entitlement:planFor(env,session.id)};
  const op=d.op;
- if(op==='logout'||op==='accountDelete'){const r=await store({...common,op});if(!r.ok)return r;return json({ok:true},200,{'Set-Cookie':cookie('',0)});}
+ if(op==='logout'||op==='logoutAll'||op==='accountDelete'){const r=await store({...common,op});if(!r.ok)return r;return json({ok:true},200,{'Set-Cookie':cookie('',0)});}
  if(op==='publicClaim'){
   if(d.publicTopic!==true||d.consent!==true)return err('Confirm the claim is public and authorise sharing with search and AI providers.');
   const topic=clean(d.topic,160),claim=clean(d.claim,500);if(topic.length<3||claim.length<3)return err('Enter a public claim and a search topic.');
@@ -473,7 +473,7 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,strea
   const saved=await store({...common,op:'postAI',data:{group:d.group,text:answer.text,question,mode,contextual:!!groupAI?.contextual,epoch:groupAI?.epoch,revision:groupAI?.revision}});if(!saved.ok)return saved;return json({ok:true,remaining:answer.remaining,messageId:common.invite});
  }
  if(op==='groupQR'){const r=await store({...common,op:'read'});if(!r.ok)return r;const g=(await r.json()).group;if(!g.owner||!hex(g.invite))return err('Group owner only.',403);const url=u.origin+'/social?view=groups#join='+g.invite;const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount();return json({size:n,rows:Array.from({length:n},(_,y)=>Array.from({length:n},(_,x)=>qr.isDark(y,x)?'1':'0').join(''))});}
- const allowed=['accountExport','plannerList','plannerAdd','plannerUpdate','plannerDelete','operatorStats','dmList','dmRead','dmSend','dmReport','notifications','notificationsRead','personalState','personalSettings','personalConsent','personalCreate','personalRead','personalDelete','personalForget','feedList','feedGet','feedSave','feedReportedPhoto','feedCreate','feedDelete','feedReact','feedComment','feedCommentDelete','feedReport','feedModerate','profileSave','profileView','profileFollow','profileReport','profileModerate','knowledgeSearch','knowledgeStats','knowledgeReview','knowledgeApprove','knowledgeDelete','findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','groupAIConsent','groupMemoryAdd','groupMemoryDelete','groupAvatar','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
+ const allowed=['accountExport','plannerList','plannerAdd','plannerUpdate','plannerDelete','operatorStats','operatorRemoveReported','dmList','dmRead','dmSend','dmReport','notifications','notificationsRead','personalState','personalSettings','personalConsent','personalCreate','personalRead','personalDelete','personalForget','feedList','feedGet','feedSave','feedReportedPhoto','feedCreate','feedDelete','feedReact','feedComment','feedCommentDelete','feedReport','feedModerate','profileSave','profileView','profileFollow','profileReport','profileModerate','knowledgeSearch','knowledgeStats','knowledgeReview','knowledgeApprove','knowledgeDelete','findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','groupAIConsent','groupMemoryAdd','groupMemoryDelete','groupAvatar','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
  if(!allowed.includes(op))return err('Unknown action.',404);
  return store({...common,op});
 }
