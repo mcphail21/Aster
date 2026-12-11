@@ -52,7 +52,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
  }
  const owner=(await fixture('login',{invite:codes.owner,adult:true,agree:true})).cookie;
  const friend=(await fixture('login',{invite:codes.friend,adult:true,agree:true})).cookie;
- await fixture('profileSave',{name:'Browser Owner',bio:'',links:[],visible:true},owner);
+ await fixture('profileSave',{name:'Browser Owner',bio:'',links:[{platform:'Facebook',url:'https://www.facebook.com/aster.test'},{platform:'Instagram',url:'https://www.instagram.com/aster.test/'},{platform:'X',url:'https://x.com/aster_test'}],visible:true},owner);
  await fixture('profileSave',{name:'Browser Friend',bio:'',links:[],visible:true},friend);
  await fixture('friendRequest',{username:'friend'},owner);
  await fixture('friendAccept',{username:'owner'},friend);
@@ -103,6 +103,16 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   assert.equal(documentRequests,0,'Optional document parser must not load during startup or navigation');
   assert.deepEqual(errors,[]);
   await a.unroute('**/social/document-assets/**');
+  // Social Orbits use local brand vectors with accessible external links.
+  await load(a,'home');await click(a,'#homeProfileMenu');await click(a,'[data-drawer="profile"]');
+  await a.locator('#profileOrbit .orbit-brand').first().waitFor({state:'visible'});
+  assert.equal(await a.locator('#profileOrbit .orbit-node .orbit-brand path').count(),3);
+  const orbitMarks=await a.locator('#profileOrbit .orbit-node').evaluateAll(nodes=>nodes.map(n=>({label:n.getAttribute('aria-label'),href:n.getAttribute('href'),target:n.target,rel:n.rel,path:n.querySelector('svg path').getAttribute('d'),width:n.querySelector('svg').getBoundingClientRect().width,nodeWidth:n.getBoundingClientRect().width})));
+  assert.equal(new Set(orbitMarks.map(m=>m.path)).size,3);
+  for(const m of orbitMarks){assert.ok(m.label.includes('external link'));assert.equal(m.target,'_blank');assert.ok(m.rel.includes('noopener'));assert.ok(m.href.startsWith('https://'));assert.ok(m.width>0&&m.width<m.nodeWidth);}
+  assert.ok(orbitMarks.some(m=>m.href==='https://x.com/aster_test'));
+  await fits(a,'Social Orbits brand icons');
+
   await load(a,'home');await fits(a,'home');
   await click(a,'#homeProfileMenu');await a.locator('#profileDrawer').waitFor({state:'visible'});
   await click(a,'[data-drawer="membership"]');await a.locator('#membershipDetails[open]').waitFor({state:'visible'});
