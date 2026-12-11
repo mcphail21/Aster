@@ -1,4 +1,4 @@
-import {intelligenceAccountData,eraseIntelligenceAccount} from './intelligence.mjs';
+import {intelligenceAccountData,eraseIntelligenceAccount,repeatRule,nextRepeat} from './intelligence.mjs';
 import {pageAccountData,erasePageAccount} from './pages.mjs';
 import {eventAccountData,eraseEventAccount,eraseSourceEvents} from './events.mjs';
 // V23 account-scoped privacy controls and personal planner. No secrets in exports.
@@ -18,11 +18,13 @@ export async function accountStore(tx,b,p,now){
    if(d.due!==null&&(!Number.isSafeInteger(d.due)||d.due<now-86400000||d.due>now+5*366*86400000))return err('Choose a valid reminder date.');
    if(d.dateOnly!==undefined&&typeof d.dateOnly!=='boolean')return err('Invalid date preference.');
    if(d.dateOnly===true&&d.due===null)return err('Choose a due date.');
-   items.push({id:b.random,title,due:d.due,...(d.dateOnly===true?{dateOnly:true}:{}),done:false,created:now});
+   const repeating=d.repeat===undefined||d.repeat==='none'?null:repeatRule(d.due,d.repeat,d.zone);
+   if(d.repeat!==undefined&&d.repeat!=='none'&&!repeating)return err('Choose a due date, valid time zone and daily or weekly repeat.');
+   items.push({id:b.random,title,due:d.due,...(d.dateOnly===true?{dateOnly:true}:{}),...(repeating?{repeat:repeating}:{}),done:false,created:now});
   }else{
    const index=items.findIndex(x=>x.id===d.item);if(index<0)return err('Task not found.',404);
    if(b.op==='plannerDelete')items.splice(index,1);
-   else{if(typeof d.done!=='boolean')return err('Invalid task status.');items[index].done=d.done;}
+   else{if(typeof d.done!=='boolean')return err('Invalid task status.');const task=items[index];if(task.repeat&&d.done){if(d.expectedDue!==task.due)return err('This occurrence has changed. Refresh your Planner.',409);const next=nextRepeat(task.due,task.repeat,now);if(next===null)return err('Could not calculate the next occurrence.',409);task.due=next;task.lastCompleted=now;task.done=false;}else task.done=d.done;}
   }
   await put(plannerKey,items);return json({items});
  }
