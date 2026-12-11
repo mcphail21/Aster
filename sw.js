@@ -1,5 +1,5 @@
-const CACHE='aster-nocturne-shell-v1';
-const FILES=['index.html','manifest.webmanifest','aster-nocturne-180.png','aster-nocturne-192.png','aster-nocturne-512.png'];
+const CACHE='aster-eclipse-shell-v1';
+const FILES=['index.html','manifest.webmanifest','aster-eclipse-180.png','aster-eclipse-192.png','aster-eclipse-512.png'];
 const asset=n=>new URL(n,self.registration.scope).href;
 self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(FILES.map(n=>new Request(asset(n),{cache:'reload'})))).then(()=>self.skipWaiting())));
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(k=>k.startsWith('aster-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
