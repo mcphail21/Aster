@@ -59,7 +59,7 @@ async function view(tx,e,p,active){
   if(q&&related(p,q)&&await eventVisible(tx,e,q,active))attendees.push({username:id,name:q.name});
  }
  const owner=await profile(tx,e.owner,active);
- return {id:e.id,scope:e.scope,source:e.source,context:e.scope==='dm'?e.audience.find(uid=>uid!==p.id):e.context,title:e.title,place:e.place,start:e.start,end:e.end,owner:owner?.name||p.name,own:e.owner===p.id,status:e.responses?.[p.id]||'none',cancelled:!!e.cancelled,updated:e.updated,attendees};
+ return {id:e.id,scope:e.scope,source:e.source,page:e.scope==='feed'?(await tx.get('post:'+e.source))?.page||null:null,context:e.scope==='dm'?e.audience.find(uid=>uid!==p.id):e.context,title:e.title,place:e.place,start:e.start,end:e.end,owner:owner?.name||p.name,own:e.owner===p.id,status:e.responses?.[p.id]||'none',cancelled:!!e.cancelled,updated:e.updated,attendees};
 }
 export async function eventStore(tx,b,p,now){
  const d=b.data||{},id=p.id,active=b.active||[];
