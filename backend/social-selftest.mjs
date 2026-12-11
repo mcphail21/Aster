@@ -612,7 +612,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V27\.2 · REFINEMENT/);
+assert.match(html,/V27\.3 · REFINEMENT/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -787,4 +787,13 @@ const feedOptionsStart=html.indexOf('<details id="feedOptions"'),feedPostsStart=
 eq(feedOptionsStart<feedPostsStart,true);
 eq(html.indexOf('id="composePost"')<feedOptionsStart,true);
 eq(html.indexOf('id="feedSearchForm"')>feedOptionsStart,true);
+// V27.3: meaningful, consistent feed icons; labels and existing filter keys retained.
+const categoryMarkup=html.match(/<div class="feed-orbits"[^>]*>([\s\S]*?)<\/div>/)[1];
+const categoryButtons=[...categoryMarkup.matchAll(/<button[^>]*data-feed="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)];
+eq(categoryButtons.map(m=>m[1]).join(','),'discover,following,friends,business,public,community,news,custom,local,saved');
+eq(categoryButtons.length,10);
+const categoryArt=new Set();
+for(const [,mode,body] of categoryButtons){const icon=body.match(/<svg[^>]*viewBox="0 0 24 24"[^>]*stroke-width="1\.6"[^>]*aria-hidden="true"[^>]*>([\s\S]*?)<\/svg>/);assert.ok(icon,'Missing accessible outline icon '+mode);assert.match(body,/<small>[^<]+<\/small>/);categoryArt.add(icon[1]);}
+eq(categoryArt.size,10);
+assert.match(html,/#feed \.feed-heading #feedRefresh\{[^}]*flex:0 0 44px/);
 Date.now=clock;console.log('Social beta checks passed: '+n);
