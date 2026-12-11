@@ -228,6 +228,17 @@ eq((await call('personalForget',{},friendCookie)).status,200);eq((await call('pe
 eq((await call('personalForget',{},ownerCookie)).status,200);eq((await call('personalState',{},ownerCookie)).body.memory.length,0);
 eq(JSON.stringify([...instance('aster-social-v1').map.entries()]).includes('first private question'),false);
 const beforeIdentity=sent.length;
+const creatorReply=await call('personalAI',{text:'Who developed you?',consent:true},ownerCookie);
+eq(creatorReply.status,200);eq(creatorReply.body.platformInfo,true);eq(creatorReply.body.text.includes('founder'),true);eq(sent.length,beforeIdentity);
+// Exercise the actual rendered formatter, without a browser or external calls.
+const rendered=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+const formatter=rendered.slice(rendered.indexOf('function appendInline('),rendered.indexOf('function renderPersonal('));
+class FormatNode{constructor(tag){this.tagName=tag.toUpperCase();this.children=[];this.textContent='';}append(...nodes){this.children.push(...nodes);}}
+const fakeDoc={createElement:tag=>new FormatNode(tag),createTextNode:text=>({textContent:text})};
+const format=new Function('document',formatter+';return renderAssistant;')(fakeDoc);
+const target=new FormatNode('div');format(target,['## Heading','**Bold** and *italic*','- First','- Second','<img src=x onerror=alert(1)>'].join(String.fromCharCode(10)));
+eq(target.children[0].tagName,'H4');eq(target.children[1].children.some(x=>x.tagName==='STRONG'&&x.textContent==='Bold'),true);eq(target.children[1].children.some(x=>x.tagName==='EM'),true);eq(target.children[2].tagName,'UL');eq(target.children[2].children.length,2);eq(target.children[3].children[0].textContent,'<img src=x onerror=alert(1)>');
+
 const identityReply=await call('personalAI',{text:'Who are you?',consent:true},ownerCookie);eq(identityReply.status,200);eq(identityReply.body.platformInfo,true);eq(identityReply.body.text.includes('ASTER'),true);eq(identityReply.body.text.includes('OpenRouter'),true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
