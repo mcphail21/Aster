@@ -273,6 +273,45 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
    await click(a,'#aiAttachmentRemove');assert.equal(await a.locator('#aiAttachmentPreview').isVisible(),false);
   }
   assert.equal(providerCalls,3);
+  // V35: traverse every non-destructive sidebar destination in the isolated browser.
+  // External user-entered URLs are not contacted by the test harness.
+  const destinations={profile:'profile',home:'home',feed:'feed',personal:'personal',intelligence:'personal',inbox:'inbox',groups:'groups',friends:'friends',planner:'planner',knowledge:'knowledge',notifications:'notifications',public:'feed',community:'feed',business:'feed',news:'feed',local:'feed',custom:'feed',saved:'feed',account:'account',membership:'account',privacy:'account',about:'account',operator:'account'};
+  await load(a,'home');
+  const actual=await a.locator('#profileDrawer [data-drawer]').evaluateAll(els=>els.map(el=>el.dataset.drawer).filter(x=>x!=='logout').sort());
+  assert.deepEqual(actual,Object.keys(destinations).sort(),'Uncovered sidebar route');
+  for(const [key,view] of Object.entries(destinations)){
+   await load(a,'home');await click(a,'#homeProfileMenu');await click(a,'[data-drawer="'+key+'"]');
+   await a.locator('#'+view).waitFor({state:'visible'});
+   assert.equal(await a.locator('#profileDrawer').isVisible(),false,key+' drawer did not close');
+   await fits(a,'drawer '+key);
+   await a.waitForFunction(()=>Array.from(document.querySelectorAll('img[src]')).filter(img=>img.getClientRects().length&&img.getAttribute('src')).every(img=>img.complete&&img.naturalWidth>0),undefined,{timeout:10000});
+  }
+  // The two top-right controls must also open the intended screens.
+  await load(a,'home');await click(a,'#homeSearch');await a.locator('#friends').waitFor({state:'visible'});
+  await load(a,'home');await click(a,'#homeInbox');await a.locator('#notifications').waitFor({state:'visible'});
+  // Verify install assets are served with expected content types and decode real image payloads.
+  const manifestResponse=await worker.fetch(new Request(origin+'/social/manifest.webmanifest'),env);
+  assert.equal(manifestResponse.status,200);const manifest=await manifestResponse.json();assert.equal(manifest.start_url,'/social');
+  for(const icon of manifest.icons){const res=await worker.fetch(new Request(origin+icon.src),env);assert.equal(res.status,200,icon.src);assert.ok(res.headers.get('Content-Type').startsWith(icon.type),icon.src);}
+  await load(a,'home');
+  const installImages=await a.evaluate(async paths=>{const results=[];for(const path of paths){const img=new Image();img.src=path;await img.decode();results.push(img.naturalWidth>0&&img.naturalHeight>0);}return results;},manifest.icons.map(x=>x.src));assert.ok(installImages.every(Boolean),'Install image decode failed');
+  // Check actual built-in images, including hidden legacy artwork, without downloading user content.
+  const builtIn=await a.evaluate(async()=>{const images=Array.from(document.querySelectorAll('img[src^="data:"]'));return Promise.all(images.map(async img=>{await img.decode();return img.naturalWidth>0&&img.naturalHeight>0;}));});assert.ok(builtIn.length>=8&&builtIn.every(Boolean),'Built-in image decode failed');
+  // Check motion in a normal browser, reduced-motion mode and explicit device-local opt-out.
+  const atmosphere=a.locator('#t3Atmosphere>span').first();
+  const animation=()=>atmosphere.evaluate(el=>getComputedStyle(el).animationName);
+  assert.equal(await animation(),'none','Reduced motion must stop star animation');
+  await a.emulateMedia({reducedMotion:'no-preference'});
+  assert.equal(await animation(),'t3Starlight');assert.equal(await atmosphere.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+  const opacity=await atmosphere.evaluate(el=>getComputedStyle(el).opacity);
+  await a.waitForFunction(v=>getComputedStyle(document.querySelector('#t3Atmosphere>span')).opacity!==v,opacity,{timeout:3000});
+  await load(a,'account');await click(a,'#t3Appearance>summary');await a.locator('#t3Motion').uncheck();
+  assert.equal(await animation(),'none');
+  await load(a,'home');assert.equal(await animation(),'none','Motion preference must persist across reload');
+  await load(a,'account');await click(a,'#t3Appearance>summary');await a.locator('#t3Motion').check();
+  await load(a,'home');assert.equal(await animation(),'t3Starlight');
+  await a.emulateMedia({reducedMotion:'reduce'});assert.equal(await animation(),'none');
+  assert.equal(providerCalls,3);
   assert.deepEqual(errors,[]);
   passed++;console.log(name+' mobile browser smoke passed: posts, reactions, comments, QR, DMs, groups, AI, Planner, attachments and navigation.');
  }finally{await browser.close();}
