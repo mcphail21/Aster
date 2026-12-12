@@ -119,6 +119,25 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   assert.equal(await a.locator('[data-tab="personal"]').getAttribute('aria-pressed'),'true');
   const position=await a.evaluate(()=>({composer:document.getElementById('personalForm').getBoundingClientRect().bottom,hub:document.getElementById('t3Hub').querySelector('img').getBoundingClientRect().top}));
   assert.ok(position.composer<=position.hub+1,'AI composer overlaps centre navigation: '+JSON.stringify(position));
+  assert.equal(await a.locator('#personalForm #intelligenceRequest').count(),0);
+  assert.equal(await a.locator('#intelligenceRequest').isVisible(),false);
+  const composerHeight=await a.locator('#personalForm').evaluate(el=>el.getBoundingClientRect().height);
+  assert.ok(composerHeight<100,'Collapsed AI composer is too tall: '+composerHeight);
+  await click(a,'#aiOptions>summary');await click(a,'#t3RequestOpen');
+  await a.locator('#intelligenceRequest[open]').waitFor({state:'visible'});
+  assert.equal(await a.locator('#intelligenceAnswerMode').inputValue(),'auto');
+  assert.equal(await a.locator('#intelligencePlannerContext').isVisible(),false);
+  await a.locator('#intelligenceAnswerMode').selectOption('quick');
+  await click(a,'#t3RequestExtra>summary');
+  assert.equal(await a.locator('#intelligencePlannerContext').isVisible(),true);
+  assert.equal(await a.locator('#intelligencePlannerContext').isChecked(),false);
+  assert.equal(await a.locator('#intelligenceResearchConsent').isChecked(),false);
+  await a.locator('#intelligenceAnswerMode').selectOption('auto');
+  await click(a,'#t3RequestClose');
+  assert.equal(await a.locator('#intelligenceRequest').isVisible(),false);
+  assert.equal(await a.locator('#personalForm').isVisible(),true);
+  assert.ok(Math.abs(await a.locator('#personalForm').evaluate(el=>el.getBoundingClientRect().height)-composerHeight)<2,'Dialog changed composer layout');
+
   await click(a,'[data-tab="inbox"]');await a.locator('#inbox').waitFor({state:'visible'});
   assert.equal(await a.locator('[data-tab="inbox"]').getAttribute('aria-pressed'),'true');
   await contains(a,'[data-tab="inbox"]','Messages');
