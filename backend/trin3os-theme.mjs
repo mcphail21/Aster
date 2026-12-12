@@ -20,7 +20,7 @@ main:has(#app:not([hidden]))>.atlas-header,.refine-home main:has(#app:not([hidde
 .refine-nav .chrome-primary button[data-tab=personal]{flex-direction:column-reverse;gap:1px}
 .refine-nav .chrome-primary button[data-tab=personal] span{font-size:9px}
 .t3-nav-emblem{width:38px;height:38px;object-fit:contain;background:#000;border:1px solid #35baff;border-radius:50%;box-shadow:0 0 10px #00b4ff99}
-.refine-home .atlas-hero,body[data-membership-style] .refine-home .atlas-hero{border:0!important;background:#000;box-shadow:none!important;overflow:visible;border-radius:0}
+body.refine-home #home .atlas-hero,body.refine-home[data-membership-style] #home .atlas-hero{border:0!important;background:#000;box-shadow:none!important;overflow:visible;border-radius:0}
 .refine-home .atlas-hero>.reference-hero-art{display:none}
 .refine-home .atlas-hero-copy{margin:0;padding:0 1px 9px;background:transparent;text-align:center}
 .t3-home-emblem{display:block;width:min(75%,285px);height:auto;aspect-ratio:224/179;object-fit:contain;margin:1px auto 0;filter:drop-shadow(0 0 9px #008fff2b)}
