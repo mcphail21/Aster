@@ -242,4 +242,9 @@ body[data-screen=personal] #personalScroll{min-height:0;flex:1 1 0}
  body[data-screen=personal].atlas-on-home #app:not([hidden]){padding-bottom:calc(84px + env(safe-area-inset-bottom))}
  body[data-screen=personal] #personal:not([hidden]){min-height:300px}
 }
+
+/* V34.2: the branded centre tab is the active AI destination. */
+#t3Hub[aria-pressed=true] .t3-nav-emblem{border-color:#b1efff;box-shadow:0 0 15px #00b4ff,inset 0 0 8px #00b4ff99}
+.refine-nav .chrome-primary button[data-tab=inbox] span{font-size:10px;white-space:nowrap}
+@media(max-width:350px){.refine-nav .chrome-primary button[data-tab=inbox] span{font-size:9px}}
 `;
