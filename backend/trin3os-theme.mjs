@@ -247,4 +247,40 @@ body[data-screen=personal] #personalScroll{min-height:0;flex:1 1 0}
 #t3Hub[aria-pressed=true] .t3-nav-emblem{border-color:#b1efff;box-shadow:0 0 15px #00b4ff,inset 0 0 8px #00b4ff99}
 .refine-nav .chrome-primary button[data-tab=inbox] span{font-size:10px;white-space:nowrap}
 @media(max-width:350px){.refine-nav .chrome-primary button[data-tab=inbox] span{font-size:9px}}
+
+/* V34.3 — preserve the original T3 artwork, soften its rectangular crop into the black canvas.
+   Screen blending removes dark image matte; edge masks fade only the outermost artwork pixels.
+   The atmosphere is behind the emblem, not a border or a card. */
+#home .t3-home-brand{
+ position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;
+ width:100%;min-width:0;overflow:visible;background:#000;
+}
+#home .t3-home-brand::before{
+ content:"";position:absolute;inset:0;z-index:0;pointer-events:none;
+ background:
+ radial-gradient(ellipse 30% 18% at 50% 76%,#007ec52e,transparent 95%),
+ radial-gradient(ellipse 32% 15% at 24% 65%,#07395a55,transparent 100%),
+ radial-gradient(ellipse 30% 18% at 76% 72%,#09456844,transparent 100%),
+ radial-gradient(ellipse 44% 48% at 50% 44%,#05294244,transparent 90%);
+}
+#home .t3-home-brand .t3-home-emblem{
+ position:relative;z-index:1;display:block;
+ width:auto;max-width:min(88%,320px);height:clamp(125px,23dvh,230px);
+ object-fit:contain;aspect-ratio:224/179;margin:0 auto;
+ mix-blend-mode:screen;filter:none;
+ -webkit-mask-image:linear-gradient(to right,transparent 0%,#000 5%,#000 95%,transparent 100%),linear-gradient(to bottom,transparent 0%,#000 5%,#000 98%,transparent 100%);
+ -webkit-mask-composite:source-in;
+ mask-image:linear-gradient(to right,transparent 0%,#000 5%,#000 95%,transparent 100%),linear-gradient(to bottom,transparent 0%,#000 5%,#000 98%,transparent 100%);
+ mask-composite:intersect;
+}
+#home .t3-home-brand .t3-home-wordmark{
+ position:relative;z-index:1;width:min(63%,255px);margin:0 auto 6px!important;
+ mix-blend-mode:screen;background:transparent;box-shadow:none;
+}
+#home .t3-home-brand .t3-home-wordmark img{
+ width:100%;height:auto;display:block;
+ -webkit-mask-image:linear-gradient(to bottom,transparent,#000 5%,#000 94%,transparent);
+ mask-image:linear-gradient(to bottom,transparent,#000 5%,#000 94%,transparent);
+}
+@media(max-height:620px){#home .t3-home-brand .t3-home-emblem{height:clamp(110px,25dvh,155px)}}
 `;
