@@ -106,7 +106,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   // Social Orbits use local brand vectors with accessible external links.
   await load(a,'home');await click(a,'#homeProfileMenu');await click(a,'[data-drawer="profile"]');
   await a.locator('#profileOrbit .orbit-brand').first().waitFor({state:'visible'});
-  await contains(a,'#orbitMembership','ASTER Founder');assert.equal(await a.locator('#profileOrbit .member-constellation').count(),4);
+  await contains(a,'#orbitMembership','TRIN3OS Founder');assert.equal(await a.locator('#profileOrbit .member-constellation').count(),4);
   assert.equal(await a.locator('#profileOrbit .orbit-node .orbit-brand path').count(),3);
   const orbitMarks=await a.locator('#profileOrbit .orbit-node').evaluateAll(nodes=>nodes.map(n=>({label:n.getAttribute('aria-label'),href:n.getAttribute('href'),target:n.target,rel:n.rel,path:n.querySelector('svg path').getAttribute('d'),width:n.querySelector('svg').getBoundingClientRect().width,nodeWidth:n.getBoundingClientRect().width})));
   assert.equal(new Set(orbitMarks.map(m=>m.path)).size,3);
@@ -139,11 +139,11 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await a.locator('#membershipAppearance').selectOption('max');
   assert.equal(await a.locator('body').getAttribute('data-membership-style'),'max');
   await contains(a,'#membershipAppearanceNote','No change to your membership');
-  await contains(a,'#planCurrent','ASTER Founder · complimentary access');
+  await contains(a,'#planCurrent','TRIN3OS Founder · complimentary access');
   await click(a,'[data-tab="home"]');
   assert.equal(await a.locator('body').getAttribute('data-membership-style'),'max');
   await click(a,'#homeProfileMenu');await a.locator('#profileDrawer').waitFor({state:'visible'});
-  await contains(a,'#drawerMembership','ASTER Founder');
+  await contains(a,'#drawerMembership','TRIN3OS Founder');
   await click(a,'[data-drawer="membership"]');
   await a.locator('#membershipAppearance').selectOption('actual');
   assert.equal(await a.locator('body').getAttribute('data-membership-style'),'founder');
@@ -152,7 +152,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await click(a,'[data-tab="feed"]');await fits(a,'feed');
   await click(a,'#composePost');await a.locator('#postText').fill('Browser smoke post');
   await click(a,'#publishPost');await contains(a,'#feedPosts','Browser smoke post');
-  await load(b,'feed');await contains(b,'#feedPosts','Browser smoke post');assert.equal(await b.locator('#feedPosts .feed-post').first().getAttribute('data-public-radiance'),'founder');assert.equal(await b.locator('#feedPosts .member-badge svg ellipse').count(),4);await contains(b,'#feedPosts .member-badge','ASTER Founder');assert.equal(await b.locator('body').getAttribute('data-membership-style'),'free');
+  await load(b,'feed');await contains(b,'#feedPosts','Browser smoke post');assert.equal(await b.locator('#feedPosts .feed-post').first().getAttribute('data-public-radiance'),'founder');assert.equal(await b.locator('#feedPosts .member-badge svg ellipse').count(),4);await contains(b,'#feedPosts .member-badge','TRIN3OS Founder');assert.equal(await b.locator('body').getAttribute('data-membership-style'),'free');
   await click(b,'#feedPosts [data-action="spark"]');
   assert.equal(await b.locator('#feedPosts [data-action="spark"]').getAttribute('aria-pressed'),'true');
   await click(b,'#feedPosts .post-opinions summary');
