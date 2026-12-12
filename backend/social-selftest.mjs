@@ -426,7 +426,7 @@ assert.match(rendered,/tab!=="conversation"/);
 // V21.2: group orbit has bounded, distinct positions and working pagination.
 assert.match(html,/id="groupOrbitPaging"/);
 assert.match(html,/id="groupOrbitEmpty"/);
-assert.match(rendered,/centre.textContent="Groups"/);
+assert.match(rendered,/centreLabel.textContent="Groups"/);
 assert.match(rendered,/groupOrbitItems.slice\(groupOrbitPage\*6,groupOrbitPage\*6\+6\)/);
 assert.match(rendered,/b.onclick=\(\)=>task\(\(\)=>openGroup\(g.id\)\)/);
 const orbitSource=rendered.slice(rendered.indexOf('function groupOrbitLayout('),rendered.indexOf('function renderGroupOrbit('));
