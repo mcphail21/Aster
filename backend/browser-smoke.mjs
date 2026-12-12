@@ -358,7 +358,9 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   assert.equal(await animation(),'none','Reduced motion must stop star animation');
   await a.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await animation(),'t3Starlight');assert.equal(await atmosphere.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
-  assert.ok(await a.locator('#t3HomeEmblem').evaluate(el=>el.naturalWidth>=800&&el.src.startsWith('data:image/svg+xml,')),'High-resolution hero missing');
+  // SVG intrinsic size may be reported differently by browser engines; verify vector source and successful decoding.
+  const heroVector=await a.locator('#t3HomeEmblem').evaluate(async el=>{await el.decode();const src=el.getAttribute('src'),prefix='data:image/svg+xml,';if(!src.startsWith(prefix))return {vector:false};const doc=new DOMParser().parseFromString(decodeURIComponent(src.slice(prefix.length)),'image/svg+xml'),svg=doc.documentElement;return {vector:svg.localName==='svg'&&!doc.querySelector('parsererror'),width:Number(svg.getAttribute('width')),height:Number(svg.getAttribute('height')),paths:svg.querySelectorAll('path').length,decoded:el.naturalWidth>0&&el.naturalHeight>0};});
+  assert.ok(heroVector.vector&&heroVector.width>=800&&heroVector.height>=600&&heroVector.paths>=8&&heroVector.decoded,'High-resolution vector hero missing: '+JSON.stringify(heroVector));
   for(const [selector,name] of [['.t3-blade-sweep','t3BladeSweep'],['.t3-hero-pulse','t3HeroPulse'],['.t3-nebula','t3NebulaDrift'],['.t3-meteor','t3Meteor']]){
    assert.equal(await a.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName),name);
    assert.equal(await a.locator(selector).first().evaluate(el=>getComputedStyle(el).pointerEvents),'none');
