@@ -347,4 +347,28 @@ body.refine-home #home .atlas-hero,body.refine-home[data-membership-style] #home
 }
 body.t3-motion-off #t3Atmosphere>span,body.t3-motion-off #home .t3-home-brand::before,body.t3-motion-off #t3Hub .t3-nav-emblem{animation:none!important}
 @media(prefers-reduced-motion:reduce){#t3Atmosphere>span,#home .t3-home-brand::before,#t3Hub .t3-nav-emblem{animation:none!important}}
+
+/* V35.1: the message composer is only a message composer; optional controls live in a dialog. */
+#personalForm{padding:4px 5px;max-height:58dvh;border-radius:27px;background:linear-gradient(145deg,#11232e,#040a10);border:1px solid #477b96}
+body[data-membership-style]:not([data-membership-style="free"]) #personalForm{box-shadow:0 0 10px var(--member-glow)!important}
+#personalForm .atlas-composer-row{border:0;background:transparent;padding:0;gap:5px}
+#personalForm .atlas-composer-row textarea{min-height:40px;font-size:16px}
+#personalForm .atlas-composer-row .atlas-tool{flex-shrink:0}
+#personal #aiOptions[open] button:nth-of-type(4){top:168px}
+#personal #aiOptions[open] button{width:154px;white-space:nowrap;font-size:13px}
+#intelligenceRequest.t3-request-dialog{box-sizing:border-box;position:fixed;inset:0;margin:auto;width:min(calc(100% - 28px),440px);max-width:calc(100% - 28px);max-height:min(78dvh,650px);overflow-y:auto;overscroll-behavior:contain;padding:15px;background:#071019;color:#e6eff7;border:1px solid #54869e;border-radius:18px;box-shadow:0 0 25px #008bca44}
+#intelligenceRequest:not([open]){display:none!important}
+#intelligenceRequest::backdrop{background:#000b}
+#intelligenceRequest .t3-request-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 15px}
+#intelligenceRequest .t3-request-head h3{font-size:19px;margin:0 0 3px;color:#fff}
+#intelligenceRequest #t3RequestClose{min-height:44px;padding:8px 16px;border-radius:22px;color:#93deff}
+#intelligenceRequest label{font-size:14px;line-height:1.45;margin:10px 0}
+#intelligenceRequest select,#intelligenceRequest input:not([type=checkbox]){min-height:44px;font-size:16px}
+#intelligenceRequest input[type=checkbox]{width:20px;height:20px;vertical-align:middle}
+#intelligenceRequest small,#intelligenceRequest .t3-request-note{font-size:12px;line-height:1.5;color:#a8becb}
+#intelligenceRequest .t3-request-extra{padding:10px;border:1px solid #344e5d;border-radius:12px;background:#0a161e}
+#intelligenceRequest .t3-request-extra>summary{display:list-item;min-height:32px;cursor:pointer;font-size:14px;color:#d5e9f4;padding:3px 0}
+#intelligenceRequest .t3-request-extra>summary::-webkit-details-marker{display:initial}
+#intelligenceRequest #advancedAIStatus[data-available=false]{display:none}
+#intelligenceRequest .t3-request-note{margin:12px 0 0}
 `;
