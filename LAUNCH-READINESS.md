@@ -29,3 +29,10 @@ Keep public registration and customer-paid AI disabled during this phase. The ex
 
 ## Next engineering increment
 Authentication abuse resistance and cross-account isolation tests, followed by founder-only operational monitoring. Do not change billing or public registration flags as part of security hardening.
+
+
+## Authentication hardening increment — 12 December 2026
+- Invite sign-in and email-link redemption now reserve a server-side attempt before checking credentials or consuming a link. Separate five-minute windows allow 30 invite attempts and 15 link redemption attempts per source bucket. Existing authenticated sessions do not consume this budget. A 429 includes Retry-After; storage failure denies new sign-in rather than bypassing the limit.
+- Source buckets use a three-hex-character SHA-256 prefix of the Cloudflare edge connecting IP (or a shared fallback if absent). This bounds the number of records to 4,096 per operation and avoids storing raw IPs in this limiter. Shared networks and hash collisions can cause temporary throttling; distributed attacks can evade source limits. This is beta hardening, not a replacement for edge abuse controls, operator MFA, secure invite generation or independent security review. The existing legacy bearer API is not covered by this increment.
+- Regression tests exercise blocked attempts, Retry-After, expiry, independence of operation/source buckets, forwarded-header spoofing, session continuity and internal operation isolation. Review CI results on the exact release before deployment.
+- No provider, billing, registration or infrastructure flags changed. Public launch gates remain closed.
