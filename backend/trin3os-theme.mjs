@@ -444,4 +444,26 @@ body.t3-motion-off #groupButtons *,body.t3-motion-off #home .t3-blade-sweep,body
 @media(prefers-reduced-motion:reduce){#groupButtons *,#home .t3-blade-sweep,#home .t3-hero-pulse,#t3Atmosphere i{animation:none!important}#t3GroupPause{display:none!important}}
 /* Keep the two bottom tiles clear of the homepage message bar on shorter phone viewports. */
 @media(max-height:760px){#home .t3-home-brand{--t3-hero-height:clamp(105px,20dvh,165px)}#home .t3-quick-grid button:not([hidden]){min-height:clamp(56px,9dvh,72px)}#home .t3-quick-grid{margin-top:9px;gap:7px}}
+
+/* V35.4 — use the original approved photoreal metallic emblem, not a vector redraw.
+   A second copy of exactly the same pixels receives the traveling reflection.
+   The original silhouette, bevels, reflections and perspective remain unchanged. */
+#home .t3-home-brand .t3-home-emblem{filter:contrast(1.035) saturate(1.04)}
+#home .t3-home-brand .t3-blade-shine{
+ display:block;object-fit:contain;aspect-ratio:224/179;
+ transform:translateX(-50%);filter:brightness(1.55) contrast(1.06);
+ -webkit-mask-image:linear-gradient(110deg,transparent 39%,#000 48%,#000 51%,transparent 60%);
+ mask-image:linear-gradient(110deg,transparent 39%,#000 48%,#000 51%,transparent 60%);
+ -webkit-mask-size:300% 100%;mask-size:300% 100%;
+ -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+ -webkit-mask-position:100% 0;mask-position:100% 0;
+ opacity:0;
+}
+@keyframes t3BladeSweep{
+ 0%,12%{opacity:0;-webkit-mask-position:100% 0;mask-position:100% 0}
+ 18%{opacity:.42}
+ 42%{opacity:.42;-webkit-mask-position:0% 0;mask-position:0% 0}
+ 46%,100%{opacity:0;-webkit-mask-position:0% 0;mask-position:0% 0}
+}
+#home .t3-hero-pulse{background:radial-gradient(ellipse at 50% 52%,transparent 42%,#00aaff45 53%,#007bff20 60%,transparent 74%)}
 `;
