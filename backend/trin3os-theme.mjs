@@ -283,4 +283,15 @@ body[data-screen=personal] #personalScroll{min-height:0;flex:1 1 0}
  mask-image:linear-gradient(to bottom,transparent,#000 5%,#000 94%,transparent);
 }
 @media(max-height:620px){#home .t3-home-brand .t3-home-emblem{height:clamp(110px,25dvh,155px)}}
+
+/* V34.4: compact home composer occupies the space immediately above the persistent nav. */
+#home .t3-home-ai-form{display:flex;align-items:center;gap:9px;flex:none;min-width:0;margin:6px 2px 14px;padding:5px 7px 5px 9px;border:1px solid #527e96;border-radius:26px;background:linear-gradient(155deg,#172833,#070b10);box-shadow:inset 0 1px 0 #c7e9ff22,0 0 12px #00aaff25}
+#home .t3-home-ai-icon{width:30px;height:30px;flex:0 0 30px;border-radius:50%;border:1px solid #36b9f2;object-fit:contain}
+#home .t3-home-ai-form input{flex:1;min-width:0;width:0;height:40px;min-height:40px;margin:0;padding:0 2px;border:0;background:transparent;box-shadow:none;font-size:16px;color:#f1f6fb}
+#home .t3-home-ai-form input:focus{outline:none}
+#home .t3-home-ai-form:focus-within{border-color:#00b4ff;box-shadow:0 0 13px #00b4ff66}
+#home .t3-home-ai-form .atlas-send{width:42px;height:42px;min-width:42px;min-height:42px;flex:0 0 42px;padding:9px;border-radius:50%;background:linear-gradient(#11baff,#08749e);border:1px solid #77d8ff;box-shadow:0 0 9px #00b4ff55}
+#home .t3-home-ai-form .atlas-send svg{width:24px;height:24px}
+body[data-screen=home].atlas-on-home #app:not([hidden]){padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+@media(max-width:350px){#home .t3-home-ai-form{gap:5px;padding-left:6px}#home .t3-home-ai-icon{width:26px;height:26px;flex-basis:26px}}
 `;

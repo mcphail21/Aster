@@ -226,7 +226,11 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await a.locator('#message').fill('Browser group message');await click(a,'#sendForm button[type="submit"]');
   await contains(a,'#messages','Browser group message');
   await load(b,'groups');await click(b,'#groupListView button');await contains(b,'#messages','Browser group message');
-  await load(a,'personal');await a.locator('#personalQuestion').fill('What time is it?');await click(a,'#personalForm button[type="submit"]');
+  await load(a,'home');await a.locator('#t3HomeQuestion').fill('What time is it?');
+  const homeLayout=await a.evaluate(()=>({composer:document.getElementById('t3HomeAIForm').getBoundingClientRect().bottom,hub:document.querySelector('#t3Hub img').getBoundingClientRect().top}));
+  assert.ok(homeLayout.composer<=homeLayout.hub+1,'Home composer overlaps navigation: '+JSON.stringify(homeLayout));
+  await click(a,'#t3HomeAIForm button[type="submit"]');await a.locator('#personal').waitFor({state:'visible'});
+  await contains(a,'#personalTurns','What time is it?');
   await contains(a,'#personalChatStatus','Temporal Intelligence');assert.equal(providerCalls,0);
   await a.locator('#personalQuestion').fill('Explain gravity');await click(a,'#personalForm button[type="submit"]');await contains(a,'#personalTurns','Browser test AI reply.');assert.equal(providerCalls,1);
   await a.locator('#personalQuestion').fill('I need to phone the agent tomorrow');await click(a,'#personalForm button[type="submit"]');
