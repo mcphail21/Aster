@@ -513,4 +513,15 @@ body.t3-motion-off #groupButtons *,body.t3-motion-off #home .t3-blade-sweep,body
 body.t3-page-hidden #home .t3-wordmark-sweep{animation-play-state:paused!important}
 body.t3-motion-off #home .t3-wordmark-sweep{animation:none!important}
 @media(prefers-reduced-motion:reduce){#home .t3-wordmark-sweep{animation:none!important}}
+
+/* V35.6: shared shoulders and linked arms convey connection, not a generic contact icon. */
+#groupButtons .group-orbit-centre{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1%;line-height:1.1;text-align:center}
+#groupButtons .t3-group-unity{position:static;display:block;width:65%;height:49%;overflow:visible;flex:none;pointer-events:none;filter:drop-shadow(0 0 3px #36baff80)}
+#groupButtons .t3-unity-head{fill:#d5efff;stroke:#fff;stroke-width:.55}
+#groupButtons .t3-unity-bodies,#groupButtons .t3-unity-arms,#groupButtons .t3-unity-friends{fill:none;stroke-linecap:round;stroke-linejoin:round}
+#groupButtons .t3-unity-bodies{stroke:#8cc9f4;stroke-width:3.6}
+#groupButtons .t3-unity-arms{stroke:#e9f7ff;stroke-width:3.8}
+#groupButtons .t3-unity-friends{stroke:#8fcbf8;stroke-width:2.6}
+#groupButtons .t3-group-centre-label{font-size:clamp(10px,3.1vw,15px);font-weight:700;color:#e8f5ff;white-space:nowrap}
+#groupButtons.group-orbit-empty-state .t3-group-centre-label{font-size:11px}
 `;
