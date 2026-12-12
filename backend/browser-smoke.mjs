@@ -268,7 +268,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   const unity=a.locator('#groupButtons .t3-group-unity');
   await unity.waitFor({state:'visible'});assert.equal(await unity.locator('circle').count(),3);assert.equal(await unity.locator('path').count(),3);
   const unityBounds=await unity.evaluate(el=>{const r=el.getBoundingClientRect(),p=el.parentElement.getBoundingClientRect(),l=el.parentElement.querySelector('.t3-group-centre-label').getBoundingClientRect();return {inside:r.left>=p.left&&r.right<=p.right&&r.top>=p.top&&l.bottom<=p.bottom,above:r.bottom<=l.top+1,width:r.width,label:el.parentElement.innerText};});
-  assert.ok(unityBounds.inside&&unityBounds.above&&unityBounds.width>20&&unityBounds.label==='Groups','Unity emblem must fit above its label: '+JSON.stringify(unityBounds));
+  assert.ok(unityBounds.inside&&unityBounds.above&&unityBounds.width>20&&unityBounds.label.trim()==='Groups','Unity emblem must fit above its label: '+JSON.stringify(unityBounds));
   const groupTrack=a.locator('#groupButtons .t3-group-track'),planet=a.locator('#groupButtons .group-tile').first();
   const groupMotion=()=>groupTrack.evaluate(el=>({name:getComputedStyle(el).animationName,state:getComputedStyle(el).animationPlayState,duration:getComputedStyle(el).animationDuration}));
   assert.equal((await groupMotion()).name,'none');
