@@ -864,6 +864,9 @@ composerNode('postText').value='';composerTest({visible:true,suspended:false},fa
 assert.match(html,/<details id="feedOptions"/);
 assert.match(html,/<details id="aiOptions"/);
 assert.match(html,/id="aiWelcome"/);
+for(const id of ['t3HomeEmblem','t3AIEmblem','t3Membership','t3MemoryState','t3PlannerState','t3ModelState','t3FounderName','t3Create','t3Discover'])eq(html.includes('id="'+id+'"'),true);
+assert.match(html,/class="t3-header-wordmark" src="data:image\/webp;base64,/);assert.match(html,/class="t3-nav-emblem" src="data:image\/webp;base64,/);
+
 assert.match(html,/id="personalHistoryButton" aria-label="Conversation history"/);
 assert.match(html,/id="newPersonal" aria-label="New chat"/);
 assert.match(html,/id="dmFindFriends" type="button">＋ New conversation/);
@@ -958,7 +961,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V32.4 · RADIANCE SIGNATURES'),true);
+eq(html.includes('V33 · T3 CINEMATIC'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
@@ -1019,7 +1022,7 @@ assert.match(html,/id="intelligencePlannerAllowed"/);assert.match(html,/id="inte
 eq(html.includes('<span class="atlas-tagline">THREE PILLARS. ONE INTELLIGENCE.</span>'),true);
 eq(html.includes('<p>Intelligence that connects your world.</p>'),true);
 eq(html.includes('<title>TRIN3OS — Three pillars. One intelligence.</title>'),true);
-eq(html.includes('aria-label="TRIN3OS"'),true);eq(html.includes('ASK TRIN3OS'),true);eq(html.includes('TRIN3OS Founder'),true);eq(html.includes('stroke="#50c8ff"'),true);
+eq(html.includes('aria-label="TRIN3OS"'),true);eq(html.includes('id="t3HomeEmblem"'),true);eq(html.includes('TRIN3OS Founder'),true);eq(html.includes('stroke="#50c8ff"'),true);
 const brandedManifestResponse=await worker.fetch(new Request(origin+'/social/manifest.webmanifest'),env);eq((await brandedManifestResponse.json()).short_name,'TRIN3OS');
 const brandedIdentity=await call('personalAI',{text:'What is TRIN3OS?',consent:true},ownerCookie);eq(brandedIdentity.body.platformInfo,true);eq(brandedIdentity.body.text.includes('TRIN3OS'),true);
 eq(html.includes('EXPLORE <b>•</b> CREATE <b>•</b> DISCOVER'),false);
