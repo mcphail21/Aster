@@ -98,8 +98,9 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await load(a,'home');await fits(a,'home');
   await a.waitForFunction(()=>['#t3HomeEmblem','.t3-header-wordmark','.t3-nav-emblem'].every(s=>{const el=document.querySelector(s);return el?.complete&&el.naturalWidth>0;}));
   await contains(a,'#t3MembershipLabel','TRIN3OS FOUNDER');
+  await a.waitForFunction(()=>document.getElementById('t3HomeBrand').dataset.artReady==='true');
   const artwork=await a.locator('#t3HomeEmblem').evaluate(el=>{const style=getComputedStyle(el),r=el.getBoundingClientRect();return {blend:style.mixBlendMode,mask:style.maskImage||style.webkitMaskImage,ratio:r.width/r.height,original:el.naturalWidth/el.naturalHeight,stage:el.parentElement.className};});
-  assert.equal(artwork.blend,'screen');assert.ok(artwork.mask.includes('linear-gradient'),'Logo edge mask missing');assert.ok(Math.abs(artwork.ratio-artwork.original)<0.04,'Logo aspect ratio distorted');assert.equal(artwork.stage,'t3-home-brand');
+  assert.equal(artwork.blend,'normal');assert.equal(artwork.mask,'none');assert.ok(Math.abs(artwork.ratio-artwork.original)<0.04,'Logo aspect ratio distorted');assert.equal(artwork.stage,'t3-home-brand');
 
   // Regression: actual header element bounds, including minimum mobile control widths.
   for(const width of [320,390,430]){
@@ -358,10 +359,35 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   assert.equal(await animation(),'none','Reduced motion must stop star animation');
   await a.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await animation(),'t3Starlight');assert.equal(await atmosphere.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
-  // Retain the exact approved photographic emblem used in the small brand icons.
-  const heroArtCheck=await a.locator('#t3HomeEmblem').evaluate(async el=>{await el.decode();const sweep=document.querySelector('#home .t3-blade-sweep'),nav=document.querySelector('.t3-nav-emblem');await sweep.decode();return {original:el.getAttribute('src')===nav.getAttribute('src'),overlay:el.getAttribute('src')===sweep.getAttribute('src'),decoded:el.naturalWidth===224&&el.naturalHeight===179,mask:getComputedStyle(sweep).maskImage||getComputedStyle(sweep).webkitMaskImage};});
-  assert.ok(heroArtCheck.original&&heroArtCheck.overlay&&heroArtCheck.decoded&&heroArtCheck.mask.includes('linear-gradient'),'Original emblem or image reflection missing: '+JSON.stringify(heroArtCheck));
-  for(const [selector,name] of [['.t3-blade-sweep','t3BladeSweep'],['.t3-hero-pulse','t3HeroPulse'],['.t3-nebula','t3NebulaDrift'],['.t3-meteor','t3Meteor']]){
+  // Verify both reconstructed images have real transparent borders, original geometry,
+  // and retain the original metallic appearance when composited against black.
+  await a.waitForFunction(()=>document.getElementById('t3HomeBrand').dataset.artReady==='true');
+  const heroArtCheck=await a.evaluate(async()=>{
+   const results=[];
+   for(const [base,reflection,original] of [
+    ['#t3HomeEmblem','#home .t3-blade-sweep','.t3-nav-emblem'],
+    ['#t3HomeWordmark','#home .t3-wordmark-sweep','.t3-header-wordmark']
+   ]){
+    const el=document.querySelector(base),sweep=document.querySelector(reflection),src=document.querySelector(original);
+    await Promise.all([el.decode(),sweep.decode(),src.decode()]);
+    const canvas=document.createElement('canvas');canvas.width=el.naturalWidth;canvas.height=el.naturalHeight;
+    const ctx=canvas.getContext('2d',{willReadFrequently:true});ctx.drawImage(el,0,0);const data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
+    const w=canvas.width,h=canvas.height;let edge=0,clear=0,bright=0;
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){const i=(y*w+x)*4,alpha=data[i+3];if(x===0||y===0||x===w-1||y===h-1)edge=Math.max(edge,alpha);if(alpha<8)clear++;if(alpha>175)bright++;}
+    const small=document.createElement('canvas');small.width=src.naturalWidth;small.height=src.naturalHeight;
+    const sc=small.getContext('2d',{willReadFrequently:true});sc.fillStyle='#000';sc.fillRect(0,0,small.width,small.height);sc.drawImage(src,0,0);const old=sc.getImageData(0,0,small.width,small.height).data;
+    sc.fillRect(0,0,small.width,small.height);sc.drawImage(el,0,0,small.width,small.height);const fresh=sc.getImageData(0,0,small.width,small.height).data;
+    let sum=0;for(let i=0;i<old.length;i+=4)for(let c=0;c<3;c++)sum+=Math.abs(old[i+c]-fresh[i+c]);
+    ctx.fillStyle='#123456';ctx.fillRect(0,0,w,h);ctx.drawImage(el,0,0);const corner=Array.from(ctx.getImageData(0,0,1,1).data);
+    results.push({base,png:el.getAttribute('src').startsWith('data:image/png;'),same:el.getAttribute('src')===sweep.getAttribute('src'),scaled:w===src.naturalWidth*4&&h===src.naturalHeight*4,edge,clear:clear/(w*h),bright:bright/(w*h),difference:sum/(small.width*small.height*3),corner,mask:getComputedStyle(sweep).maskImage||getComputedStyle(sweep).webkitMaskImage});
+   }
+   return results;
+  });
+  for(const r of heroArtCheck){
+   assert.ok(r.png&&r.same&&r.scaled&&r.edge===0&&r.clear>.05&&r.bright>.005&&r.difference<10&&r.mask.includes('linear-gradient'),'Transparent original artwork check failed: '+JSON.stringify(r));
+   assert.deepEqual(r.corner,[18,52,86,255],'Logo must not obscure a coloured backdrop at the outer edge');
+  }
+  for(const [selector,name] of [['.t3-blade-sweep','t3BladeSweep'],['.t3-wordmark-sweep','t3BladeSweep'],['.t3-hero-pulse','t3HeroPulse'],['.t3-nebula','t3NebulaDrift'],['.t3-meteor','t3Meteor']]){
    assert.equal(await a.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName),name);
    assert.equal(await a.locator(selector).first().evaluate(el=>getComputedStyle(el).pointerEvents),'none');
   }
@@ -374,7 +400,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await load(a,'account');await click(a,'#t3Appearance>summary');await a.locator('#t3Motion').check();
   await load(a,'home');assert.equal(await animation(),'t3Starlight');
   await a.emulateMedia({reducedMotion:'reduce'});assert.equal(await animation(),'none');
-  for(const selector of ['.t3-blade-sweep','.t3-hero-pulse','.t3-nebula','.t3-meteor'])assert.equal(await a.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName),'none');
+  for(const selector of ['.t3-blade-sweep','.t3-wordmark-sweep','.t3-hero-pulse','.t3-nebula','.t3-meteor'])assert.equal(await a.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName),'none');
   assert.equal(providerCalls,3);
   assert.deepEqual(errors,[]);
   passed++;console.log(name+' mobile browser smoke passed: posts, reactions, comments, QR, DMs, groups, AI, Planner, attachments and navigation.');

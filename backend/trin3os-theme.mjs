@@ -466,4 +466,51 @@ body.t3-motion-off #groupButtons *,body.t3-motion-off #home .t3-blade-sweep,body
  46%,100%{opacity:0;-webkit-mask-position:0% 0;mask-position:0% 0}
 }
 #home .t3-hero-pulse{background:radial-gradient(ellipse at 50% 52%,transparent 42%,#00aaff45 53%,#007bff20 60%,transparent 74%)}
+
+/* V35.5 — both hero assets are transparent, including their animated reflections.
+   Never rely on a blend mode to conceal a rectangular black matte. */
+#home #t3HomeBrand{isolation:auto;background:transparent!important;border:0;box-shadow:none}
+#home #t3HomeBrand::before{background:radial-gradient(ellipse at 50% 39%,#065c9440,transparent 56%),radial-gradient(ellipse at 50% 72%,#004a7428,transparent 60%)}
+#home #t3HomeBrand .t3-home-emblem,
+#home #t3HomeBrand .t3-blade-shine{
+ width:min(88%,320px,calc(var(--t3-hero-height) * 224 / 179));height:var(--t3-hero-height);
+ object-fit:contain;aspect-ratio:224/179;background:transparent;border:0;box-shadow:none;
+}
+#home #t3HomeBrand .t3-home-emblem{
+ mix-blend-mode:normal;filter:drop-shadow(0 0 7px #009dff20);
+ -webkit-mask-image:none;mask-image:none;
+}
+#home #t3HomeBrand .t3-home-wordmark{position:relative;isolation:auto;mix-blend-mode:normal;background:transparent;border:0;box-shadow:none}
+#home #t3HomeBrand #t3HomeWordmark{
+ -webkit-mask-image:none;mask-image:none;
+ background:transparent;filter:drop-shadow(0 0 6px #009dff20);
+}
+#home #t3HomeBrand .t3-blade-shine,#home #t3HomeBrand .t3-wordmark-sweep{
+ z-index:2;pointer-events:none;mix-blend-mode:screen;filter:brightness(1.7) contrast(1.04);
+ -webkit-mask-image:linear-gradient(110deg,transparent 40%,#000 48%,#000 52%,transparent 60%);
+ mask-image:linear-gradient(110deg,transparent 40%,#000 48%,#000 52%,transparent 60%);
+ -webkit-mask-size:300% 100%;mask-size:300% 100%;
+ -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+ -webkit-mask-position:100% 0;mask-position:100% 0;opacity:0;
+}
+#home #t3HomeBrand .t3-wordmark-sweep{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
+#home #t3HomeBrand[data-art-ready=pending] .t3-home-emblem,
+#home #t3HomeBrand[data-art-ready=pending] .t3-home-wordmark,
+#home #t3HomeBrand[data-art-ready=pending] .t3-blade-shine{visibility:hidden}
+#home #t3HomeBrand[data-art-ready=fallback] .t3-home-emblem,
+#home #t3HomeBrand[data-art-ready=fallback] .t3-home-wordmark{mix-blend-mode:screen}
+#home #t3HomeBrand[data-art-ready=fallback] .t3-blade-shine,
+#home #t3HomeBrand[data-art-ready=fallback] .t3-wordmark-sweep{display:none}
+@keyframes t3BladeSweep{
+ 0%,12%{opacity:0;-webkit-mask-position:100% 0;mask-position:100% 0}
+ 19%{opacity:.60}
+ 42%{opacity:.60;-webkit-mask-position:0% 0;mask-position:0% 0}
+ 47%,100%{opacity:0;-webkit-mask-position:0% 0;mask-position:0% 0}
+}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.t3-motion-off) #home .t3-wordmark-sweep{animation:t3BladeSweep 9s ease-in-out -1.1s infinite}
+}
+body.t3-page-hidden #home .t3-wordmark-sweep{animation-play-state:paused!important}
+body.t3-motion-off #home .t3-wordmark-sweep{animation:none!important}
+@media(prefers-reduced-motion:reduce){#home .t3-wordmark-sweep{animation:none!important}}
 `;
