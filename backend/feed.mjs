@@ -60,7 +60,7 @@ export async function feedStore(tx,b,p,now){
   items.sort((a,c)=>(mode==='page'?Number(c.pinned)-Number(a.pinned):0)||c.activityAt-a.activityAt);return json({posts:items.slice(0,20),canPublish:publishAllowed,limited:items.length>20});
  }
  if(b.op==='feedCreate'){
-  if(!publishAllowed)return err('Enable profile visibility before publishing to ASTER.',403);
+  if(!publishAllowed)return err('Enable profile visibility before publishing to TRIN3OS.',403);
   let page=null;if(d.page){page=await visiblePage(tx,b,p,d.page);if(!page||!pageCanPost(page,id))return err('You cannot publish to this page.',403);}
   let photo;try{photo=photoData(d.photo);}catch(e){return err(e.message);}
   const text=clean(d.text,2000);if((!text&&!photo)||typeof d.text!=='string'||d.text.length>2000)return err('Write a post of up to 2,000 characters or attach a photo.');
@@ -113,7 +113,7 @@ export async function feedStore(tx,b,p,now){
   const reports=await get('reports')||[],kind=c?'feedComment':'feedPost';
   if(reports.some(x=>x.by===id&&x.kind===kind&&x.post===post.id&&x.comment===(c?.id||null)))return json({ok:true});
   if(reports.length>=50)return err('Report queue full. Contact the beta operator.',429);
-  reports.push({id:b.random,kind,by:id,group:'ASTER feed',user:author,post:post.id,comment:c?.id||null,text:c?c.text:post.text,photo:!c&&!!post.photo,reason,at:now});await put('reports',reports);return json({ok:true});
+  reports.push({id:b.random,kind,by:id,group:'TRIN3OS feed',user:author,post:post.id,comment:c?.id||null,text:c?c.text:post.text,photo:!c&&!!post.photo,reason,at:now});await put('reports',reports);return json({ok:true});
  }
  return err('Unknown feed operation.',404);
 }

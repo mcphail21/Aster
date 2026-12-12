@@ -232,7 +232,7 @@ eq((await call('emailStart',{kind:'register',email:'stranger@example.com',userna
 eq(emails.length,beforeTest);
 eq((await call('emailStart',{kind:'signin',email:'person@example.com'})).status,200);
 eq(emails.length,beforeTest+1);
-eq(emails.at(-1).from,'ASTER <onboarding@resend.dev>');
+eq(emails.at(-1).from,'TRIN3OS <onboarding@resend.dev>');
 const testToken=emails.at(-1).text.split('#emailAccess=')[1];
 env.AUTH_TEST_EMAIL='other@example.com';
 eq((await call('emailFinish',{token:testToken})).status,401);
@@ -286,7 +286,7 @@ eq(creatorReply.status,200);eq(creatorReply.body.platformInfo,true);eq(creatorRe
 // Exercise the actual rendered formatter, without a browser or external calls.
 const rendered=html.match(/<script>([\s\S]*?)<\/script>/)[1];
 assert.match(html,/id="personalConsentPanel"/);
-assert.doesNotMatch(rendered,/confirm\("Allow ASTER to save your conversations/);
+assert.doesNotMatch(rendered,/confirm\("Allow TRIN3OS to save your conversations/);
 assert.match(html,/id="personalThinking"[^>]+hidden/);
 assert.match(html,/class="planet-sphere"/);
 assert.match(html,/class="planet-satellite"/);
@@ -294,7 +294,7 @@ assert.match(html,/@keyframes info-orbit/);
 assert.ok(html.indexOf('id="personalThinking"')<html.indexOf('id="personalForm"'));
 assert.ok(html.indexOf('id="personalThinking"')>html.indexOf('id="personalTurns"'));
 const sender=rendered.slice(rendered.indexOf('async function sendPersonal()'),rendered.indexOf('$("profileForm").onsubmit'));
-assert.doesNotMatch(sender,/notice\("ASTER is thinking/);
+assert.doesNotMatch(sender,/notice\("TRIN3OS is thinking/);
 assert.match(sender,/pending=pendingPersonal\(text\)/);
 assert.match(sender,/await revealPersonal\(/);
 assert.match(sender,/finally\{setPersonalThinking\(false\);?\}/);
@@ -305,7 +305,7 @@ const format=new Function('document',formatter+';return renderAssistant;')(fakeD
 const target=new FormatNode('div');format(target,['## Heading','**Bold** and *italic*','- First','- Second','<img src=x onerror=alert(1)>'].join(String.fromCharCode(10)));
 eq(target.children[0].tagName,'H4');eq(target.children[1].children.some(x=>x.tagName==='STRONG'&&x.textContent==='Bold'),true);eq(target.children[1].children.some(x=>x.tagName==='EM'),true);eq(target.children[2].tagName,'UL');eq(target.children[2].children.length,2);eq(target.children[3].children[0].textContent,'<img src=x onerror=alert(1)>');
 
-const identityReply=await call('personalAI',{text:'Who are you?',consent:true},ownerCookie);eq(identityReply.status,200);eq(identityReply.body.platformInfo,true);eq(identityReply.body.text.includes('ASTER'),true);eq(identityReply.body.text.includes('OpenRouter'),true);
+const identityReply=await call('personalAI',{text:'Who are you?',consent:true},ownerCookie);eq(identityReply.status,200);eq(identityReply.body.platformInfo,true);eq(identityReply.body.text.includes('TRIN3OS'),true);eq(identityReply.body.text.includes('OpenRouter'),true);
 eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
@@ -972,9 +972,12 @@ eq((await call('intelligenceRemember',{title:'Delete marker',text:'Delete with A
 eq((await call('personalForget',{},ownerCookie)).status,200);eq((await call('intelligenceState',{},ownerCookie)).body.notes.length,0);eq((await call('intelligenceState',{},ownerCookie)).body.planner,false);
 assert.match(html,/id="intelligencePlannerAllowed"/);assert.match(html,/id="intelligenceAnswerMode"/);assert.match(html,/id="intelligenceTaskForm"/);assert.match(html,/id="syncDialog"/);assert.match(html,/id="groupSync"/);
 // ASTER brand consistency: approved motto, homepage copy and mobile title.
-eq(html.includes('<span class="atlas-tagline">YOUR PEOPLE. YOUR AI. YOUR UNIVERSE.</span>'),true);
+eq(html.includes('<span class="atlas-tagline">THREE PILLARS. ONE INTELLIGENCE.</span>'),true);
 eq(html.includes('<p>Intelligence that connects your world.</p>'),true);
-eq(html.includes('<title>ASTER — Your people. Your AI. Your universe.</title>'),true);
+eq(html.includes('<title>TRIN3OS — Three pillars. One intelligence.</title>'),true);
+eq(html.includes('aria-label="TRIN3OS"'),true);eq(html.includes('ASK TRIN3OS'),true);eq(html.includes('TRIN3OS Founder'),true);eq(html.includes('stroke="#50c8ff"'),true);
+const brandedManifestResponse=await worker.fetch(new Request(origin+'/social/manifest.webmanifest'),env);eq((await brandedManifestResponse.json()).short_name,'TRIN3OS');
+const brandedIdentity=await call('personalAI',{text:'What is TRIN3OS?',consent:true},ownerCookie);eq(brandedIdentity.body.platformInfo,true);eq(brandedIdentity.body.text.includes('TRIN3OS'),true);
 eq(html.includes('EXPLORE <b>•</b> CREATE <b>•</b> DISCOVER'),false);
 eq(html.includes('Your AI partner for ideas, answers and deeper discovery.'),false);
 // V30: foreground feedback, no silent busy presses, background polls do not block controls or apply stale results.
@@ -985,7 +988,7 @@ const actions=new Function('$','notice','document','let me={username:"owner"},ep
 let releaseAction,releasePoll,applied=false,secondRan=false;
 const first=actions.task(()=>new Promise(r=>releaseAction=r));
 eq(workNode.hidden,false);eq(actions.busy(),true);
-await actions.task(()=>{secondRan=true;});eq(secondRan,false);eq(notices.at(-1).includes('ASTER is working'),true);
+await actions.task(()=>{secondRan=true;});eq(secondRan,false);eq(notices.at(-1).includes('TRIN3OS is working'),true);
 releaseAction();await first;eq(workNode.hidden,true);eq(actions.busy(),false);
 const background=actions.poll('dm',async valid=>{await new Promise(r=>releasePoll=r);applied=valid();});
 eq(actions.busy(),false);
@@ -1269,6 +1272,6 @@ eq((await advancedCall('advancedAIStatus')).body.advancedAI.usedMicros,600);
 const unauth=(await advancedCall('personalAI',{...base,thread:t.id},eventFriend));eq(unauth.status,404);eq(paidSent.length,1);
 eq((await advancedCall('personalAI',{...base,answerMode:'think'})).status,429);eq(paidSent.length,1);
 eq((await advancedCall('personalAI',base,ownerCookie,{...enabled,ASTER_OPENAI_ENABLED:'false'})).status,429);eq(paidSent.length,1);
-eq(html.includes('ASTER Pro'),true);eq(html.includes('ASTER Max'),true);eq(html.includes('id="advancedAIConsent"'),true);
+eq(html.includes('TRIN3OS Pro'),true);eq(html.includes('TRIN3OS Max'),true);eq(html.includes('id="advancedAIConsent"'),true);
 }
 Date.now=clock;console.log('Social beta checks passed: '+n);
