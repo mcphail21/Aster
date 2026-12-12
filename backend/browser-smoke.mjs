@@ -98,10 +98,16 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await load(a,'home');await fits(a,'home');
   await a.waitForFunction(()=>['#t3HomeEmblem','.t3-header-wordmark','.t3-nav-emblem'].every(s=>{const el=document.querySelector(s);return el?.complete&&el.naturalWidth>0;}));
   await contains(a,'#t3MembershipLabel','TRIN3OS FOUNDER');
+  assert.deepEqual(await a.locator('.t3-quick-grid button:visible').evaluateAll(nodes=>nodes.map(n=>n.id).sort()),['focusAI','homePlanner','t3Create','t3Discover','t3Home'].sort());
+  assert.deepEqual(await a.locator('.chrome-primary>button').evaluateAll(nodes=>nodes.map(n=>n.dataset.tab||n.id)),['home','feed','t3Hub','personal','profile']);
+  await a.locator('#t3HomeEmblem').waitFor({state:'visible'});
+  const geom=await a.locator('.t3-quick-grid button:visible').evaluateAll(nodes=>Object.fromEntries(nodes.map(n=>[n.id,{x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth}])));
+  assert.equal(geom.t3Home.y,geom.t3Discover.y);assert.equal(geom.t3Home.y,geom.t3Create.y);assert.equal(geom.homePlanner.y,geom.focusAI.y);assert.ok(geom.homePlanner.y>geom.t3Home.y);
+
   await click(a,'#t3Discover');await a.locator('#feed').waitFor({state:'visible'});await fits(a,'cinematic feed');
   await click(a,'[data-tab="home"]');
 
-  await click(a,'#homeMessages');await a.locator('#inbox').waitFor({state:'visible'});
+  await click(a,'#t3Hub');await click(a,'[data-drawer="inbox"]');await a.locator('#inbox').waitFor({state:'visible'});
   await click(a,'[data-tab="home"]');await a.locator('#home').waitFor({state:'visible'});
   await click(a,'#homePlanner');await a.locator('#planner').waitFor({state:'visible'});
   await click(a,'[data-tab="home"]');await a.locator('#home').waitFor({state:'visible'});
@@ -155,7 +161,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await fits(a,'Radiance appearance options');
   await load(a,'home');await click(a,'#homeProfileMenu');await click(a,'[data-drawer="operator"]');
   await a.locator('#operatorDetails').waitFor({state:'visible'});
-  await click(a,'#loadOperatorStats');await contains(a,'#operatorStats','Free provider attempts');
+  await a.locator('#t3FounderTiles').waitFor({state:'visible'});await click(a,'[data-founder-jump="analytics"]');await click(a,'#loadOperatorStats');await contains(a,'#operatorStats','Free provider attempts');await click(a,'[data-founder-view="centre"]');await click(a,'[data-founder-jump="controls"]');
   await contains(a,'#founderPaidAI','Pause paid AI');
   a.once('dialog',d=>d.accept());await click(a,'#founderPaidAI');await contains(a,'#founderPaidAI','Resume paid AI');
   a.once('dialog',d=>d.accept());await click(a,'#founderPaidAI');await contains(a,'#founderPaidAI','Pause paid AI');
