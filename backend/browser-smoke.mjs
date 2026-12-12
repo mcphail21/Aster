@@ -98,6 +98,28 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await load(a,'home');await fits(a,'home');
   await a.waitForFunction(()=>['#t3HomeEmblem','.t3-header-wordmark','.t3-nav-emblem'].every(s=>{const el=document.querySelector(s);return el?.complete&&el.naturalWidth>0;}));
   await contains(a,'#t3MembershipLabel','TRIN3OS FOUNDER');
+  // Regression: actual header element bounds, including minimum mobile control widths.
+  for(const width of [320,390,430]){
+   await a.setViewportSize({width,height:844});
+   const bounds=await a.evaluate(()=>Object.fromEntries(['headerAvatar','homeProfileMenu','homeSearch','homeInbox'].map(id=>{const r=document.getElementById(id).getBoundingClientRect();return [id,{x:r.x,y:r.y,w:r.width,h:r.height,right:r.right}];})));
+   assert.ok(Math.abs(bounds.headerAvatar.w-bounds.headerAvatar.h)<1,'Profile avatar must be square before circular clipping');
+   assert.ok(bounds.homeSearch.w>=44&&bounds.homeInbox.w>=44,'Header controls need 44px tap targets');
+   assert.ok(bounds.homeSearch.right<=bounds.homeInbox.x+0.5,'Search and notifications overlap');
+   assert.ok(bounds.homeInbox.right<=width,'Notifications outside viewport');
+   await fits(a,'header at '+width);
+  }
+  await a.setViewportSize({width:390,height:844});
+  await click(a,'[data-tab="feed"]');await click(a,'#t3Hub');
+  await a.locator('#home').waitFor({state:'visible'});
+  assert.equal(await a.locator('#profileDrawer').isVisible(),false,'Centre emblem must not open sidebar');
+  await click(a,'[data-tab="personal"]');await a.locator('#personal').waitFor({state:'visible'});
+  assert.equal(await a.locator('.chrome-nav').isVisible(),true,'AI navigation disappeared');
+  assert.equal(await a.locator('[data-tab="personal"]').getAttribute('aria-pressed'),'true');
+  const position=await a.evaluate(()=>({composer:document.getElementById('personalForm').getBoundingClientRect().bottom,hub:document.getElementById('t3Hub').querySelector('img').getBoundingClientRect().top}));
+  assert.ok(position.composer<=position.hub+1,'AI composer overlaps centre navigation: '+JSON.stringify(position));
+  await click(a,'#t3Hub');await a.locator('#home').waitFor({state:'visible'});
+  assert.equal(await a.locator('#profileDrawer').isVisible(),false);
+
   assert.deepEqual(await a.locator('.t3-quick-grid button:visible').evaluateAll(nodes=>nodes.map(n=>n.id).sort()),['focusAI','homePlanner','t3Create','t3Discover','t3Home'].sort());
   assert.deepEqual(await a.locator('.chrome-primary>button').evaluateAll(nodes=>nodes.map(n=>n.dataset.tab||n.id)),['home','feed','t3Hub','personal','profile']);
   await a.locator('#t3HomeEmblem').waitFor({state:'visible'});
@@ -107,7 +129,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await click(a,'#t3Discover');await a.locator('#feed').waitFor({state:'visible'});await fits(a,'cinematic feed');
   await click(a,'[data-tab="home"]');
 
-  await click(a,'#t3Hub');await click(a,'[data-drawer="inbox"]');await a.locator('#inbox').waitFor({state:'visible'});
+  await click(a,'#homeProfileMenu');await click(a,'[data-drawer="inbox"]');await a.locator('#inbox').waitFor({state:'visible'});
   await click(a,'[data-tab="home"]');await a.locator('#home').waitFor({state:'visible'});
   await click(a,'#homePlanner');await a.locator('#planner').waitFor({state:'visible'});
   await click(a,'[data-tab="home"]');await a.locator('#home').waitFor({state:'visible'});
