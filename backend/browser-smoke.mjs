@@ -358,9 +358,9 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   assert.equal(await animation(),'none','Reduced motion must stop star animation');
   await a.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await animation(),'t3Starlight');assert.equal(await atmosphere.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
-  // SVG intrinsic size may be reported differently by browser engines; verify vector source and successful decoding.
-  const heroVector=await a.locator('#t3HomeEmblem').evaluate(async el=>{await el.decode();const src=el.getAttribute('src'),prefix='data:image/svg+xml,';if(!src.startsWith(prefix))return {vector:false};const doc=new DOMParser().parseFromString(decodeURIComponent(src.slice(prefix.length)),'image/svg+xml'),svg=doc.documentElement;return {vector:svg.localName==='svg'&&!doc.querySelector('parsererror'),width:Number(svg.getAttribute('width')),height:Number(svg.getAttribute('height')),paths:svg.querySelectorAll('path').length,decoded:el.naturalWidth>0&&el.naturalHeight>0};});
-  assert.ok(heroVector.vector&&heroVector.width>=800&&heroVector.height>=600&&heroVector.paths>=8&&heroVector.decoded,'High-resolution vector hero missing: '+JSON.stringify(heroVector));
+  // Retain the exact approved photographic emblem used in the small brand icons.
+  const heroArtCheck=await a.locator('#t3HomeEmblem').evaluate(async el=>{await el.decode();const sweep=document.querySelector('#home .t3-blade-sweep'),nav=document.querySelector('.t3-nav-emblem');await sweep.decode();return {original:el.getAttribute('src')===nav.getAttribute('src'),overlay:el.getAttribute('src')===sweep.getAttribute('src'),decoded:el.naturalWidth===224&&el.naturalHeight===179,mask:getComputedStyle(sweep).maskImage||getComputedStyle(sweep).webkitMaskImage};});
+  assert.ok(heroArtCheck.original&&heroArtCheck.overlay&&heroArtCheck.decoded&&heroArtCheck.mask.includes('linear-gradient'),'Original emblem or image reflection missing: '+JSON.stringify(heroArtCheck));
   for(const [selector,name] of [['.t3-blade-sweep','t3BladeSweep'],['.t3-hero-pulse','t3HeroPulse'],['.t3-nebula','t3NebulaDrift'],['.t3-meteor','t3Meteor']]){
    assert.equal(await a.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName),name);
    assert.equal(await a.locator(selector).first().evaluate(el=>getComputedStyle(el).pointerEvents),'none');
