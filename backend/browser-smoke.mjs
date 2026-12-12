@@ -148,6 +148,16 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await a.locator('#membershipAppearance').selectOption('actual');
   assert.equal(await a.locator('body').getAttribute('data-membership-style'),'founder');
   await fits(a,'Radiance appearance options');
+  await load(a,'home');await click(a,'#homeProfileMenu');await click(a,'[data-drawer="operator"]');
+  await a.locator('#operatorDetails').waitFor({state:'visible'});
+  await click(a,'#loadOperatorStats');await contains(a,'#operatorStats','Free provider attempts');
+  await contains(a,'#founderPaidAI','Pause paid AI');
+  a.once('dialog',d=>d.accept());await click(a,'#founderPaidAI');await contains(a,'#founderPaidAI','Resume paid AI');
+  a.once('dialog',d=>d.accept());await click(a,'#founderPaidAI');await contains(a,'#founderPaidAI','Pause paid AI');
+  await contains(a,'#founderAudit','Paid AI resumed');
+  await fits(a,'Founder Control Centre');
+  await load(b,'home');await click(b,'#homeProfileMenu');assert.equal(await b.locator('#drawerOperator').isVisible(),false);
+  await click(b,'#drawerClose');
   await click(a,'[data-tab="home"]');
   await click(a,'[data-tab="feed"]');await fits(a,'feed');
   await click(a,'#composePost');await a.locator('#postText').fill('Browser smoke post');
