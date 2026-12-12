@@ -524,4 +524,33 @@ body.t3-motion-off #home .t3-wordmark-sweep{animation:none!important}
 #groupButtons .t3-unity-friends{stroke:#8fcbf8;stroke-width:2.6}
 #groupButtons .t3-group-centre-label{font-size:clamp(10px,3.1vw,15px);font-weight:700;color:#e8f5ff;white-space:nowrap}
 #groupButtons.group-orbit-empty-state .t3-group-centre-label{font-size:11px}
+/* V36.2: shared brand typography, using native system fonts for fast, private rendering.
+   Preserve the geometry of the approved cinematic hero, rings and navigation. */
+:root{
+ --t3-font:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ --t3-text:#f3f7fb;--t3-text-muted:#b6c9d6;--t3-focus:#7cdeff;
+ --t3-weight-body:400;--t3-weight-label:600;--t3-weight-heading:700;
+ --t3-leading-body:1.5;--t3-leading-heading:1.25;
+}
+body{font-family:var(--t3-font);font-weight:var(--t3-weight-body);color:var(--t3-text)}
+button,input,textarea,select,summary{font-family:var(--t3-font)}
+#app>section>h2,#login h1,#login h2,#app .feed-heading h2,#profileHeading,#drawerTitle{
+ font-weight:var(--t3-weight-heading);line-height:var(--t3-leading-heading);letter-spacing:-.018em;
+}
+#app>section>h3,#profileDrawer .drawer-links h3,#app .plan-explainer h3{
+ font-weight:var(--t3-weight-label);line-height:var(--t3-leading-heading);letter-spacing:0;
+}
+#app .feed-body,#personalTurns .answer,#conversation .message p,#directChat .message p{
+ line-height:var(--t3-leading-body);overflow-wrap:anywhere;
+}
+#app :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]):not([type=color]),textarea,select),
+#login :is(input:not([type=checkbox]):not([type=radio]),textarea,select),
+#postComposer :is(input,textarea,select),#eventEditor :is(input,textarea,select),#textEntryDialog :is(input,textarea,select){font-size:16px}
+#app :is(button,input,textarea,select,summary,a):focus-visible,
+#profileDrawer :is(button,summary,a):focus-visible,#login :is(button,input,a):focus-visible{
+ outline:2px solid var(--t3-focus);outline-offset:2px;
+}
+#personal #t3AIEmblem{background:transparent;border:0;box-shadow:none;filter:drop-shadow(0 0 7px #009dff26);mix-blend-mode:screen}
+#app .t3-membership small{color:var(--t3-text-muted)}
+
 `;

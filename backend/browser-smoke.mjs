@@ -99,6 +99,8 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await a.waitForFunction(()=>['#t3HomeEmblem','.t3-header-wordmark','.t3-nav-emblem'].every(s=>{const el=document.querySelector(s);return el?.complete&&el.naturalWidth>0;}));
   await contains(a,'#t3MembershipLabel','TRIN3OS FOUNDER');
   await a.waitForFunction(()=>document.getElementById('t3HomeBrand').dataset.artReady==='true');
+  const brandType=await a.evaluate(()=>({font:getComputedStyle(document.body).fontFamily,formSize:getComputedStyle(document.getElementById('t3HomeQuestion')).fontSize,heading:getComputedStyle(document.querySelector('#feed .feed-heading h2')).fontWeight,aiAlpha:document.getElementById('t3AIEmblem').src.startsWith('data:image/png;')}));
+  assert.ok(brandType.font.includes('system-ui'));assert.equal(brandType.formSize,'16px');assert.equal(brandType.heading,'700');assert.ok(brandType.aiAlpha,'AI emblem should reuse the transparent original artwork');
   const artwork=await a.locator('#t3HomeEmblem').evaluate(el=>{const style=getComputedStyle(el),r=el.getBoundingClientRect();return {blend:style.mixBlendMode,mask:style.maskImage||style.webkitMaskImage,ratio:r.width/r.height,original:el.naturalWidth/el.naturalHeight,stage:el.parentElement.className};});
   assert.equal(artwork.blend,'normal');assert.equal(artwork.mask,'none');assert.ok(Math.abs(artwork.ratio-artwork.original)<0.04,'Logo aspect ratio distorted');assert.equal(artwork.stage,'t3-home-brand');
 
@@ -354,8 +356,8 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   const manifestResponse=await worker.fetch(new Request(origin+'/social/manifest.webmanifest'),env);
   assert.equal(manifestResponse.status,200);const manifest=await manifestResponse.json();assert.equal(manifest.start_url,'/social');
   assert.equal(manifest.short_name,'TRIN3OS');assert.equal(manifest.name,'TRIN3OS — Three pillars. One intelligence.');
-  const release=await worker.fetch(new Request(origin+'/social/version.json'),env);assert.equal(release.headers.get('Cache-Control'),'no-store');assert.equal((await release.json()).version,'V36.1');
-  await a.locator('#asterBuild').evaluate(el=>{if(!el.textContent.includes('V36.1'))throw Error('Displayed build does not match release');});
+  const release=await worker.fetch(new Request(origin+'/social/version.json'),env);assert.equal(release.headers.get('Cache-Control'),'no-store');assert.equal((await release.json()).version,'V36.2');
+  await a.locator('#asterBuild').evaluate(el=>{if(!el.textContent.includes('V36.2'))throw Error('Displayed build does not match release');});
   const brandedIcon=await a.evaluate(async()=>{const img=new Image();img.src='/social/icon.svg';await img.decode();const c=document.createElement('canvas');c.width=512;c.height=512;const x=c.getContext('2d');x.drawImage(img,0,0,512,512);const d=x.getImageData(0,0,512,512).data;let bright=0,blue=0;for(let i=0;i<d.length;i+=4){if(Math.max(d[i],d[i+1],d[i+2])>170)bright++;if(d[i+2]>80&&d[i+2]>d[i]*1.4)blue++;}return {bright,blue};});assert.ok(brandedIcon.bright>3000&&brandedIcon.blue>3000,'Original metallic app icon must render, not just decode: '+JSON.stringify(brandedIcon));
   for(const icon of manifest.icons){const res=await worker.fetch(new Request(origin+icon.src),env);assert.equal(res.status,200,icon.src);assert.ok(res.headers.get('Content-Type').startsWith(icon.type),icon.src);}
   await load(a,'home');

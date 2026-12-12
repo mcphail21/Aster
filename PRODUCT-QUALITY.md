@@ -1,9 +1,9 @@
 # TRIN3OS product quality programme
-Baseline: internal critical review, 12 December 2026. Scores are subjective assessments, not benchmark results. Target is 10/10 against documented acceptance criteria; no area is marked complete merely because code was committed. Review current source, automated tests, live deployment, actual device experience and independent evidence where appropriate. Do not open public registration or customer-paid AI until the launch-readiness gates pass.
+Baseline: internal critical review, 12 December 2026. Scores are subjective assessments, not benchmark results. Target is above 9/10 (working goal 9.5/10) against documented acceptance criteria; no area is marked complete merely because code was committed. Review current source, automated tests, live deployment, actual device experience and independent evidence where appropriate. Do not open public registration or customer-paid AI until the launch-readiness gates pass.
 
 | Order | Area | Baseline /10 | Acceptance gates | Status |
 |---|---|---:|---|---|
-| 1 | Brand identity | 8.5 | Preserve original T3/wordmark; consistent visible name, icon, colour and slogan; transparent hero; high-resolution approved master; actual phone/home-screen approval; domain and brand clearance before public launch | In progress: V36.1 canonical metadata and install icon |
+| 1 | Brand identity | 8.5 | Preserve original T3/wordmark; consistent visible name, icon, colour and slogan; transparent hero; high-resolution approved master; actual phone/home-screen approval; domain and brand clearance before public launch | In progress: V36.2 typography, transparent AI emblem, canonical copy and brand guide; live approval outstanding |
 | 2 | Product concept | 8.5 | Clearly explain three pillars and connected workflows; validate usefulness with independent beta users | Pending |
 | 3 | Visual design | 7.5 | Consistent responsive screens, accessible contrast, tap sizes, no overlap/clipping, reduced motion, screenshots verified on real phones | Pending |
 | 4 | Feature range | 7.5 | All advertised functions work end to end; remove misleading claims; prioritise useful complete workflows over feature count | Pending |
@@ -21,3 +21,5 @@ Baseline: internal critical review, 12 December 2026. Scores are subjective asse
 - Merge only after regression and mobile browser checks pass. Test runs use synthetic users and mocked providers; they do not prove production availability.
 - A genuine higher-resolution master is outstanding; raster resampling is not native HD.
 - No paid services, provider flags, subscriptions or signup limits are changed as part of brand work.
+
+- V36.2 records the visual standards in BRAND-GUIDE.md. The score is provisional until the deployed interface is checked; domain, business email, legal clearance and native-resolution master remain outstanding.

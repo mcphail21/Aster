@@ -17,7 +17,7 @@ const worker=makeWorker(async(url,opts)=>{sent.push(JSON.parse(opts.body));if(du
 async function call(op,data={},cookie='',override=origin){const r=await worker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:override,'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({...data,op})}),env);return {status:r.status,body:await r.json(),cookie:r.headers.get('Set-Cookie')};}
 async function authAttempt(op,data,ip,forwarded='198.51.100.1'){return worker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','CF-Connecting-IP':ip,'X-Forwarded-For':forwarded},body:JSON.stringify({...data,op})}),env);}
 let n=0;const eq=(actual,expected)=>{assert.equal(actual,expected);n++;};
-const rootPage=await worker.fetch(new Request(origin+'/'),env);eq(rootPage.status,302);eq(rootPage.headers.get('Location'),origin+'/social');assert.match(html,/V36\.1 · BRAND IDENTITY FOUNDATION/);assert.match(html,/id="homePreview"/);assert.match(html,/class="reference-header-art" src="data:image\/svg\+xml,/);assert.match(html,/class="reference-hero-art" src="data:image\/svg\+xml,/);assert.match(html,/id="personalForm" class="atlas-composer"/);assert.match(html,/id="reaction-agree"/);
+const rootPage=await worker.fetch(new Request(origin+'/'),env);eq(rootPage.status,302);eq(rootPage.headers.get('Location'),origin+'/social');assert.match(html,/V36\.2 · BRAND REFINEMENT/);assert.match(html,/id="homePreview"/);assert.match(html,/class="reference-header-art" src="data:image\/svg\+xml,/);assert.match(html,/class="reference-hero-art" src="data:image\/svg\+xml,/);assert.match(html,/id="personalForm" class="atlas-composer"/);assert.match(html,/id="reaction-agree"/);
 const page=await worker.fetch(new Request(origin+'/social'),env);eq(page.status,200);assert.match(page.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
 const pageCsp=page.headers.get('Content-Security-Policy'),pageNonce=pageCsp.match(/'nonce-([a-f0-9]{64})'/)?.[1];
 eq(typeof pageNonce,'string');eq(pageCsp.split(';').find(x=>x.trim().startsWith('script-src ')).includes("'unsafe-inline'"),false);
@@ -340,7 +340,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V36.1'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V36.2'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -602,7 +602,7 @@ const manifestResponse=await worker.fetch(new Request(origin+'/social/manifest.w
 const manifestData=await manifestResponse.json();eq(manifestData.start_url,'/social');eq(manifestData.display,'standalone');
 const iconResponse=await worker.fetch(new Request(origin+'/social/icon-180.png'),env);eq(iconResponse.status,200);eq(iconResponse.headers.get('Content-Type'),'image/png');eq(new Uint8Array(await iconResponse.arrayBuffer())[0],137);
 const brandIcon=await worker.fetch(new Request(origin+'/social/icon.svg'),env);eq(brandIcon.status,200);assert.match(await brandIcon.text(),/<image href="data:image\/webp;base64,/);
-const releaseResponse=await worker.fetch(new Request(origin+'/social/version.json'),env);eq(releaseResponse.status,200);eq(releaseResponse.headers.get('Cache-Control'),'no-store');eq((await releaseResponse.json()).version,'V36.1');
+const releaseResponse=await worker.fetch(new Request(origin+'/social/version.json'),env);eq(releaseResponse.status,200);eq(releaseResponse.headers.get('Cache-Control'),'no-store');eq((await releaseResponse.json()).version,'V36.2');
 const deniedLegacy=await worker.fetch(new Request(origin+'/v1/session',{method:'POST',headers:{Authorization:'Bearer '+codes.other,'Content-Type':'application/json'},body:JSON.stringify({consent:true})}),env);eq(deniedLegacy.status,401);
 const beforePublicSource=sourceCalls,beforePublicAI=sent.length;
 eq((await call('publicClaim',{claim:'Plants use light',topic:'Photosynthesis',publicTopic:true,consent:false},ownerCookie)).status,400);eq(sourceCalls,beforePublicSource);eq(sent.length,beforePublicAI);
@@ -706,7 +706,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V36\.1 · BRAND IDENTITY FOUNDATION/);
+assert.match(html,/V36\.2 · BRAND REFINEMENT/);
 // Audit the rendered markup, rather than counting CSS selectors or JavaScript strings.
 const auditMarkup=html.slice(html.indexOf('</style>'),html.indexOf('<script>'));
 const auditIds=[...auditMarkup.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
@@ -969,7 +969,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V36.1 · BRAND IDENTITY FOUNDATION'),true);
+eq(html.includes('V36.2 · BRAND REFINEMENT'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
