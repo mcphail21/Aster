@@ -704,7 +704,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V35\.1 · CLEAN AI CHAT/);
+assert.match(html,/V35\.2 · LIVING PROFILE ORBITS/);
 // Audit the rendered markup, rather than counting CSS selectors or JavaScript strings.
 const auditMarkup=html.slice(html.indexOf('</style>'),html.indexOf('<script>'));
 const auditIds=[...auditMarkup.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
@@ -967,7 +967,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V35.1 · CLEAN AI CHAT'),true);
+eq(html.includes('V35.2 · LIVING PROFILE ORBITS'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
