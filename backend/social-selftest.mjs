@@ -704,7 +704,13 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V34\.4 · HOME AI CHAT/);
+assert.match(html,/V35 · CINEMATIC EXPERIENCE/);
+// Audit the rendered markup, rather than counting CSS selectors or JavaScript strings.
+const auditMarkup=html.slice(html.indexOf('</style>'),html.indexOf('<script>'));
+const auditIds=[...auditMarkup.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
+assert.equal(new Set(auditIds).size,auditIds.length,'Duplicate DOM IDs');
+assert.match(html,/id="t3Atmosphere" aria-hidden="true"/);assert.match(html,/id="t3Motion" checked/);
+
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -961,7 +967,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V34.4 · HOME AI CHAT'),true);
+eq(html.includes('V35 · CINEMATIC EXPERIENCE'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
