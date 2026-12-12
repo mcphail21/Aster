@@ -75,10 +75,17 @@ export async function accountStore(tx,b,p,now){
   await eraseSourceEvents(tx,r.message);
   const log=await get('moderation:log')||[];log.push({action:'removeReportedMessage',report:r.id,at:now});await put('moderation:log',log.slice(-100));return json({ok:true});
  }
+ if(b.op==='founderPause'){
+  if(id!=='owner')return err('Forbidden.',403);
+  if(!['registrationPaused','paidAIPaused'].includes(d.control)||typeof d.paused!=='boolean'||d.confirm!==(d.paused?'PAUSE':'RESUME'))return err('Confirm the requested control change.');
+  const old=await get('founder:policy:v1')||{},policy={registrationPaused:old.registrationPaused===true,paidAIPaused:old.paidAIPaused===true,[d.control]:d.paused};
+  await put('founder:policy:v1',policy);
+  const log=await get('founder:audit:v1')||[];log.push({control:d.control,paused:d.paused,at:now});await put('founder:audit:v1',log.slice(-25));return json({policy});
+ }
  if(b.op==='operatorStats'){
   if(id!=='owner')return err('Forbidden.',403);
   const profiles=[...(await tx.list({prefix:'p:'})).values()].filter(x=>!x.deleted);
-  return json({accounts:profiles.length,visibleProfiles:profiles.filter(x=>x.visible&&!x.profileSuspended).length,registeredAccounts:(await get('auth:accounts')||[]).length,groups:(await get('groups')||[]).length,posts:(await get('feed:ids')||[]).length,openReports:(await get('reports')||[]).length,mode:'restricted beta',billingEnabled:false});
+  return json({accounts:profiles.length,visibleProfiles:profiles.filter(x=>x.visible&&!x.profileSuspended).length,registeredAccounts:(await get('auth:accounts')||[]).length,groups:(await get('groups')||[]).length,posts:(await get('feed:ids')||[]).length,openReports:(await get('reports')||[]).length,mode:'restricted beta',billingEnabled:false,policy:{registrationPaused:(await get('founder:policy:v1'))?.registrationPaused===true,paidAIPaused:(await get('founder:policy:v1'))?.paidAIPaused===true},audit:(await get('founder:audit:v1')||[]).slice(-10).reverse(),suspendedProfiles:profiles.filter(x=>x.profileSuspended===true).length});
  }
  return err('Unknown account action.',404);
 }

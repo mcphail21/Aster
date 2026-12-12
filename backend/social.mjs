@@ -73,10 +73,12 @@ export async function socialStore(storage,request){
  const b=await request.json(), now=Date.now();
  return storage.transaction(async tx=>{
   const get=k=>tx.get(k),put=(k,v)=>tx.put(k,v),del=k=>tx.delete(k);
+  if(b.op==='founderPolicy'){const p=await get('founder:policy:v1');return json({registrationPaused:p?.registrationPaused===true,paidAIPaused:p?.paidAIPaused===true});}
   if(b.op==='inviteStatus'){if(!validId(b.id))return err('Invalid identity.');return json({deleted:(await get('p:'+b.id))?.deleted===true});}
   if(b.op==='lookup'){const s=hex(b.hash)?await get('s:'+b.hash):null;return json({session:s&&s.expires>now?s:null,registered:(await get('auth:accounts')||[]).filter(x=>!b.testEmailHash||x.emailHash===b.testEmailHash).map(x=>x.id)});}
   if(b.op==='emailStart'){
    if(!hex(b.emailHash)||!hex(b.tokenHash)||!hex(b.ipHash)||!Array.isArray(b.betaIds)||!['register','signin'].includes(b.kind))return err('Invalid email request.');
+   if(b.kind==='register'&&(await get('founder:policy:v1'))?.registrationPaused===true)return err('New email registrations are paused.',503);
    const pilot=b.testEmailHash===b.emailHash&&hex(b.testEmailHash);
    const rateKey=pilot?'auth:rate:pilot:v1':'auth:rate';
    const day=Math.floor(now/DAY);let rate=await get(rateKey);if(rate?.day!==day)rate={day,attempts:0,sent:0,ips:{},emails:{}};
@@ -100,6 +102,7 @@ export async function socialStore(storage,request){
    if(!hex(b.tokenHash)||!hex(b.hash)||!hex(b.stamp)||!hex(b.refCode)||!Array.isArray(b.betaIds))return err('Invalid sign-in link.');
    const pending=(await get('auth:pending')||[]).filter(x=>x.expires>now),entry=pending.find(x=>x.tokenHash===b.tokenHash);
    if(!entry||(b.testEmailHash&&entry.emailHash!==b.testEmailHash))return err('Link expired or already used. Request a new one.',401);
+   if(entry.kind==='register'&&(await get('founder:policy:v1'))?.registrationPaused===true)return err('New email registrations are paused.',503);
    await put('auth:pending',pending.filter(x=>x!==entry));
    const accounts=await get('auth:accounts')||[];let p=await get('p:'+entry.id);
    if(reserved(entry.id,b.betaIds))return err('Username unavailable.',409);
@@ -126,7 +129,7 @@ export async function socialStore(storage,request){
   if(!session||session.expires<=now||session.id!==b.id||session.stamp!==b.stamp)return err('Sign in again.',401);
   const id=session.id,p=await get('p:'+id);if(!p||p.deleted)return err('Account unavailable.',401);
   const d=b.data||{};
-  if(['accountExport','accountDelete','plannerList','plannerAdd','plannerUpdate','plannerDelete','operatorStats','operatorRemoveReported'].includes(b.op))return accountStore(tx,b,p,now);
+  if(['accountExport','accountDelete','plannerList','plannerAdd','plannerUpdate','plannerDelete','operatorStats','founderPause','operatorRemoveReported'].includes(b.op))return accountStore(tx,b,p,now);
   if(b.op.startsWith('intelligence')||b.op.startsWith('sync'))return intelligenceStore(tx,b,p,now);
   if(b.op.startsWith('event'))return eventStore(tx,b,p,now);
   if(b.op.startsWith('page'))return pagesStore(tx,b,p,now);
@@ -370,7 +373,7 @@ export async function socialStore(storage,request){
   return err('Unknown action.',404);
  });
 }
-export async function handleSocial(req,env,{codes,identity,ai,registeredAI,streamAI,html,sourceFetch=fetch,membershipFor=async()=>({available:false}),publicMemberships=async()=>[]}){
+export async function handleSocial(req,env,{codes,identity,ai,registeredAI,streamAI,html,sourceFetch=fetch,membershipFor=async()=>({available:false}),publicMemberships=async()=>[],founderMetrics=async()=>({})}){
  const u=new URL(req.url),path=u.pathname;
  if(path==='/social'&&req.method==='GET'){
   // Only the server-generated bootstrap script is allowed to run inline. Local imported modules remain permitted.
@@ -516,8 +519,9 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,strea
  }
  if(op==='friendQR'){const r=await store({...common,op:'me'});if(!r.ok)return r;const account=await r.json();if(!validId(account.username))return err('Account unavailable.',404);const url=u.origin+'/social?view=friends&connect='+encodeURIComponent(account.username);const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount();return json({url,size:n,rows:Array.from({length:n},(_,y)=>Array.from({length:n},(_,x)=>qr.isDark(y,x)?'1':'0').join(''))});}
  if(op==='groupQR'){const r=await store({...common,op:'read'});if(!r.ok)return r;const g=(await r.json()).group;if(!g.owner||!hex(g.invite))return err('Group owner only.',403);const url=u.origin+'/social?view=groups#join='+g.invite;const qr=qrcode(0,'M');qr.addData(url);qr.make();const n=qr.getModuleCount();return json({size:n,rows:Array.from({length:n},(_,y)=>Array.from({length:n},(_,x)=>qr.isDark(y,x)?'1':'0').join(''))});}
- const allowed=['advancedAIStatus','intelligenceState','intelligenceProactive','intelligenceSettings','intelligenceRemember','intelligenceMemoryReview','intelligenceForget','intelligencePlanner','intelligenceTask','syncList','syncCreate','syncCheck','syncVote','syncWithdraw','syncClose','pagePreferences','pageDetails','pageRole','pageBan','pagePin','pageReviews','pageReview','pageReviewDelete','pageReviewReport','pageReviewModerate','pageVerification','pageVerificationQueue','pageVerify','pageList','pageCreate','pageView','pageFollow','pageAlerts','pageSettings','pageReport','pageDelete','pageModerate','eventList','eventCreate','eventRespond','eventUpdate','eventCancel','eventDelete','accountExport','plannerList','plannerAdd','plannerUpdate','plannerDelete','operatorStats','operatorRemoveReported','dmList','dmRead','dmSend','dmReport','notifications','notificationsRead','personalState','personalSettings','personalConsent','personalCreate','personalRead','personalDelete','personalForget','feedList','feedGet','feedSave','feedReportedPhoto','feedCreate','feedDelete','feedReact','feedComment','feedCommentDelete','feedReport','feedModerate','profileVisibility','profileSave','profileView','profileFollow','profileReport','profileModerate','knowledgeSearch','knowledgeStats','knowledgeReview','knowledgeApprove','knowledgeDelete','findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','groupAIConsent','groupMemoryAdd','groupMemoryDelete','groupAvatar','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
+ const allowed=['advancedAIStatus','intelligenceState','intelligenceProactive','intelligenceSettings','intelligenceRemember','intelligenceMemoryReview','intelligenceForget','intelligencePlanner','intelligenceTask','syncList','syncCreate','syncCheck','syncVote','syncWithdraw','syncClose','pagePreferences','pageDetails','pageRole','pageBan','pagePin','pageReviews','pageReview','pageReviewDelete','pageReviewReport','pageReviewModerate','pageVerification','pageVerificationQueue','pageVerify','pageList','pageCreate','pageView','pageFollow','pageAlerts','pageSettings','pageReport','pageDelete','pageModerate','eventList','eventCreate','eventRespond','eventUpdate','eventCancel','eventDelete','accountExport','plannerList','plannerAdd','plannerUpdate','plannerDelete','operatorStats','founderPause','operatorRemoveReported','dmList','dmRead','dmSend','dmReport','notifications','notificationsRead','personalState','personalSettings','personalConsent','personalCreate','personalRead','personalDelete','personalForget','feedList','feedGet','feedSave','feedReportedPhoto','feedCreate','feedDelete','feedReact','feedComment','feedCommentDelete','feedReport','feedModerate','profileVisibility','profileSave','profileView','profileFollow','profileReport','profileModerate','knowledgeSearch','knowledgeStats','knowledgeReview','knowledgeApprove','knowledgeDelete','findUser','friends','friendRequest','friendAccept','friendDecline','friendRemove','inviteFriend','groupAccept','groupDecline','groupAIConsent','groupMemoryAdd','groupMemoryDelete','groupAvatar','me','profile','block','reports','resolve','list','create','join','read','leave','mode','rotate','remove','report','send'];
  if(!allowed.includes(op))return err('Unknown action.',404);
+ if(op==='operatorStats'){if(session.id!=='owner')return err('Forbidden.',403);const r=await store({...common,op});if(!r.ok)return r;const stats=await r.json();let metrics={};try{metrics=await founderMetrics();}catch{}return json({...stats,metrics,emailMode:authMode});}
  if(op==='advancedAIStatus'){const account=await store({...common,op:'me'});if(!account.ok)return account;return json({advancedAI:await membershipFor(session.id)});}
  const displayMembership=(id,tier)=>['premium','pro','max'].includes(tier)?tier:planFor(env,id).plan==='premium'?'preview':'free';
  if(op==='me'){const result=await store({...common,op});if(!result.ok)return result;const advancedAI=await membershipFor(session.id);return json({...await result.json(),paidFallbackAvailable:!!paidConfig(env,session.id,true),advancedAI,founder:session.id==='owner',membershipStyle:displayMembership(session.id,advancedAI.tier)});}
