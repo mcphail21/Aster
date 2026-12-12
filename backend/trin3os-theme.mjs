@@ -399,4 +399,49 @@ body[data-membership-style]:not([data-membership-style="free"]) #personalForm{bo
 @media(hover:hover) and (pointer:fine){#profileOrbit:hover *{animation-play-state:paused!important}}
 body.t3-motion-off #profileOrbit *{animation:none!important}
 @media(prefers-reduced-motion:reduce){#profileOrbit *{animation:none!important}#t3OrbitPause{display:none!important}}
+
+/* V35.3 — living group constellation, crisp metallic hero and cinematic atmosphere. */
+#groupButtons{overflow:hidden}
+#groupButtons .t3-group-track{position:absolute;inset:0;z-index:2;pointer-events:none;transform-origin:50% 46%}
+#groupButtons .group-orbit-centre{z-index:3}
+#groupButtons .t3-group-track .group-tile{pointer-events:auto;touch-action:manipulation;min-width:44px;min-height:44px;transform-origin:50% 50%}
+#groupButtons .t3-group-ring,#groupButtons .t3-group-dotted{transform-box:view-box;transform-origin:50% 46%}
+#groupButtons .group-tile-name{pointer-events:none}
+#t3GroupPause{display:block;margin:2px auto 8px;min-height:44px;padding:5px 13px;border:1px solid #304b5c;border-radius:22px;background:#071019;color:#a9c8da;font-size:12px}
+#t3GroupPause[hidden],body.t3-motion-off #t3GroupPause{display:none!important}
+#groupButtons.t3-orbit-paused *,#groupButtons.t3-orbit-touch *,#groupButtons:has(.group-tile:focus-visible) *,body.t3-page-hidden #groupButtons *{animation-play-state:paused!important}
+@media(hover:hover) and (pointer:fine){#groupButtons:hover *{animation-play-state:paused!important}}
+#home .t3-home-brand{--t3-hero-height:clamp(125px,23dvh,230px)}
+#home .t3-home-brand .t3-home-emblem{height:var(--t3-hero-height)}
+#home .t3-blade-shine,#home .t3-hero-pulse{position:absolute;top:0;left:50%;width:min(88%,320px,calc(var(--t3-hero-height) * 224 / 179));height:var(--t3-hero-height);transform:translateX(-50%);pointer-events:none}
+#home .t3-blade-shine{z-index:2;overflow:hidden;mix-blend-mode:screen}
+#home .t3-blade-sweep{opacity:0}
+#home .t3-hero-pulse{z-index:0;background:radial-gradient(ellipse at 50% 52%,transparent 40%,#009dff50 51%,#007bff30 56%,transparent 72%);opacity:.55}
+#t3Atmosphere .t3-nebula{position:absolute;inset:-14%;pointer-events:none;background:radial-gradient(ellipse at 20% 38%,#0a4c7830,transparent 37%),radial-gradient(ellipse at 80% 68%,#045c8a25,transparent 38%);opacity:.65}
+#t3Atmosphere .t3-meteor{position:absolute;top:16%;left:72%;width:90px;height:1px;pointer-events:none;opacity:0;background:linear-gradient(90deg,transparent,#4fbcff77,#e7faff);box-shadow:0 0 5px #5ac7ff;transform:rotate(-38deg)}
+#t3Atmosphere .t3-meteor:last-child{top:43%;left:7%;width:65px}
+#t3Atmosphere>span{inset:-4%}
+@keyframes t3Starlight{0%,100%{opacity:.36;transform:translate3d(-4px,0,0)}45%{opacity:.83;transform:translate3d(5px,-7px,0)}70%{opacity:.49;transform:translate3d(2px,-3px,0)}}
+@keyframes t3BladeSweep{0%,13%{opacity:0;transform:translateX(-30px) rotate(22deg)}23%{opacity:.72}39%{opacity:.62;transform:translateX(330px) rotate(22deg)}40%,100%{opacity:0;transform:translateX(330px) rotate(22deg)}}
+@keyframes t3HeroPulse{0%,100%{opacity:.36}50%{opacity:.95}}
+@keyframes t3NebulaDrift{0%,100%{transform:translate3d(-2%,1%,0);opacity:.45}50%{transform:translate3d(3%,-3%,0);opacity:.8}}
+@keyframes t3Meteor{0%,76%{opacity:0;transform:translate3d(40px,-35px,0) rotate(-38deg)}78%{opacity:.85}84%{opacity:.65}89%,100%{opacity:0;transform:translate3d(-220px,180px,0) rotate(-38deg)}}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.t3-motion-off) #groupButtons .t3-group-track{animation:t3OrbitClockwise 120s linear infinite}
+ body:not(.t3-motion-off) #groupButtons .t3-group-track .group-tile{animation:t3OrbitUpright 120s linear infinite}
+ body:not(.t3-motion-off) #groupButtons .t3-group-dotted{animation:t3OrbitClockwise 140s linear infinite}
+ body:not(.t3-motion-off) #groupButtons .t3-group-ring:nth-of-type(1){animation:t3OrbitClockwise 64s linear infinite}
+ body:not(.t3-motion-off) #groupButtons .t3-group-ring:nth-of-type(2){animation:t3OrbitClockwise 84s linear infinite reverse}
+ body:not(.t3-motion-off) #groupButtons .t3-group-ring:nth-of-type(3){animation:t3OrbitClockwise 104s linear infinite}
+ body:not(.t3-motion-off) #home .t3-blade-sweep{animation:t3BladeSweep 9s ease-in-out infinite}
+ body:not(.t3-motion-off) #home .t3-hero-pulse{animation:t3HeroPulse 5s ease-in-out infinite}
+ body:not(.t3-motion-off) #t3Atmosphere .t3-nebula{animation:t3NebulaDrift 32s ease-in-out infinite}
+ body:not(.t3-motion-off) #t3Atmosphere .t3-meteor{animation:t3Meteor 19s linear -13s infinite}
+ body:not(.t3-motion-off) #t3Atmosphere .t3-meteor:last-child{animation-duration:29s;animation-delay:-5s}
+}
+body.t3-page-hidden #t3Atmosphere *,body.t3-page-hidden #home .t3-blade-sweep,body.t3-page-hidden #home .t3-hero-pulse{animation-play-state:paused!important}
+body.t3-motion-off #groupButtons *,body.t3-motion-off #home .t3-blade-sweep,body.t3-motion-off #home .t3-hero-pulse,body.t3-motion-off #t3Atmosphere i{animation:none!important}
+@media(prefers-reduced-motion:reduce){#groupButtons *,#home .t3-blade-sweep,#home .t3-hero-pulse,#t3Atmosphere i{animation:none!important}#t3GroupPause{display:none!important}}
+/* Keep the two bottom tiles clear of the homepage message bar on shorter phone viewports. */
+@media(max-height:760px){#home .t3-home-brand{--t3-hero-height:clamp(105px,20dvh,165px)}#home .t3-quick-grid button:not([hidden]){min-height:clamp(56px,9dvh,72px)}#home .t3-quick-grid{margin-top:9px;gap:7px}}
 `;

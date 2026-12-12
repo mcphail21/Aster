@@ -453,7 +453,7 @@ await orbitTest.groups();
 eq(orbitElement('groupListView').hidden,false);eq(orbitElement('groupButtons').hidden,true);eq(orbitElement('groupListView').children.length,14);
 orbitElement('groupViewToggle').onclick();
 eq(orbitElement('groupListView').hidden,true);eq(orbitElement('groupButtons').hidden,false);
-const tiles=()=>orbitElement('groupButtons').children.filter(x=>x.className==='group-tile');
+const tiles=()=>orbitElement('groupButtons').children.find(x=>x.className==='t3-group-track').children.filter(x=>x.className==='group-tile');
 eq(tiles().length,6);eq(orbitElement('groupOrbitPage').textContent,'1 / 3');eq(orbitElement('groupOrbitPrev').disabled,true);
 tiles()[0].onclick();eq(opened,'0');
 orbitElement('groupOrbitNext').onclick();eq(orbitElement('groupOrbitPage').textContent,'2 / 3');eq(tiles().length,6);
@@ -704,7 +704,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V35\.2 · LIVING PROFILE ORBITS/);
+assert.match(html,/V35\.3 · CINEMATIC GROUPS & HERO/);
 // Audit the rendered markup, rather than counting CSS selectors or JavaScript strings.
 const auditMarkup=html.slice(html.indexOf('</style>'),html.indexOf('<script>'));
 const auditIds=[...auditMarkup.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
@@ -967,7 +967,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V35.2 · LIVING PROFILE ORBITS'),true);
+eq(html.includes('V35.3 · CINEMATIC GROUPS & HERO'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {

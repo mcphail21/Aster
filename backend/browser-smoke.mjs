@@ -262,7 +262,22 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await load(b,'inbox');await click(b,'#dmThreads .dm-thread');await contains(b,'#dmMessages','Browser direct message');
   await b.locator('#dmText').fill('Browser direct reply');await click(b,'#dmForm button[type="submit"]');
   await contains(a,'#dmMessages','Browser direct reply');
-  await load(a,'groups');await click(a,'#groupListView button');
+  await load(a,'groups');await click(a,'#groupViewToggle');
+  const groupTrack=a.locator('#groupButtons .t3-group-track'),planet=a.locator('#groupButtons .group-tile').first();
+  const groupMotion=()=>groupTrack.evaluate(el=>({name:getComputedStyle(el).animationName,state:getComputedStyle(el).animationPlayState,duration:getComputedStyle(el).animationDuration}));
+  assert.equal((await groupMotion()).name,'none');
+  await a.emulateMedia({reducedMotion:'no-preference'});
+  assert.equal((await groupMotion()).duration,'120s');assert.equal((await groupMotion()).name,'t3OrbitClockwise');
+  const gp=await planet.evaluate(el=>{const r=el.getBoundingClientRect(),o=el.closest('#groupButtons').getBoundingClientRect();return {x:r.x+r.width/2-o.x,y:r.y+r.height/2-o.y,w:r.width};});
+  assert.ok(gp.w>=43.5);
+  await a.waitForFunction(({x,y})=>{const r=document.querySelector('#groupButtons .group-tile').getBoundingClientRect(),o=document.getElementById('groupButtons').getBoundingClientRect();return Math.hypot(r.x+r.width/2-o.x-x,r.y+r.height/2-o.y-y)>1.5;},gp,{timeout:4000});
+  await planet.dispatchEvent('pointerdown');assert.equal((await groupMotion()).state,'paused');
+  await planet.dispatchEvent('pointerup');assert.equal((await groupMotion()).state,'running');
+  await click(a,'#t3GroupPause');assert.equal((await groupMotion()).state,'paused');
+  await click(a,'#t3GroupPause');assert.equal((await groupMotion()).state,'running');
+  await planet.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));const groupTarget=await planet.boundingBox();await a.touchscreen.tap(groupTarget.x+groupTarget.width/2,groupTarget.y+groupTarget.height/2);
+  await a.locator('#conversation').waitFor({state:'visible'});await contains(a,'#groupTitle','Browser group');await a.emulateMedia({reducedMotion:'reduce'});
+
   await a.locator('#message').fill('Browser group message');await click(a,'#sendForm button[type="submit"]');
   await contains(a,'#messages','Browser group message');
   await load(b,'groups');await click(b,'#groupListView button');await contains(b,'#messages','Browser group message');
@@ -343,6 +358,14 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   assert.equal(await animation(),'none','Reduced motion must stop star animation');
   await a.emulateMedia({reducedMotion:'no-preference'});
   assert.equal(await animation(),'t3Starlight');assert.equal(await atmosphere.evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+  // SVG intrinsic size may be reported differently by browser engines; verify vector source and successful decoding.
+  const heroVector=await a.locator('#t3HomeEmblem').evaluate(async el=>{await el.decode();const src=el.getAttribute('src'),prefix='data:image/svg+xml,';if(!src.startsWith(prefix))return {vector:false};const doc=new DOMParser().parseFromString(decodeURIComponent(src.slice(prefix.length)),'image/svg+xml'),svg=doc.documentElement;return {vector:svg.localName==='svg'&&!doc.querySelector('parsererror'),width:Number(svg.getAttribute('width')),height:Number(svg.getAttribute('height')),paths:svg.querySelectorAll('path').length,decoded:el.naturalWidth>0&&el.naturalHeight>0};});
+  assert.ok(heroVector.vector&&heroVector.width>=800&&heroVector.height>=600&&heroVector.paths>=8&&heroVector.decoded,'High-resolution vector hero missing: '+JSON.stringify(heroVector));
+  for(const [selector,name] of [['.t3-blade-sweep','t3BladeSweep'],['.t3-hero-pulse','t3HeroPulse'],['.t3-nebula','t3NebulaDrift'],['.t3-meteor','t3Meteor']]){
+   assert.equal(await a.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName),name);
+   assert.equal(await a.locator(selector).first().evaluate(el=>getComputedStyle(el).pointerEvents),'none');
+  }
+
   const opacity=await atmosphere.evaluate(el=>getComputedStyle(el).opacity);
   await a.waitForFunction(v=>getComputedStyle(document.querySelector('#t3Atmosphere>span')).opacity!==v,opacity,{timeout:3000});
   await load(a,'account');await click(a,'#t3Appearance>summary');await a.locator('#t3Motion').uncheck();
@@ -351,6 +374,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await load(a,'account');await click(a,'#t3Appearance>summary');await a.locator('#t3Motion').check();
   await load(a,'home');assert.equal(await animation(),'t3Starlight');
   await a.emulateMedia({reducedMotion:'reduce'});assert.equal(await animation(),'none');
+  for(const selector of ['.t3-blade-sweep','.t3-hero-pulse','.t3-nebula','.t3-meteor'])assert.equal(await a.locator(selector).first().evaluate(el=>getComputedStyle(el).animationName),'none');
   assert.equal(providerCalls,3);
   assert.deepEqual(errors,[]);
   passed++;console.log(name+' mobile browser smoke passed: posts, reactions, comments, QR, DMs, groups, AI, Planner, attachments and navigation.');
