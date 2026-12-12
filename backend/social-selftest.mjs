@@ -976,7 +976,7 @@ eq(html.includes('<span class="atlas-tagline">THREE PILLARS. ONE INTELLIGENCE.</
 eq(html.includes('<p>Intelligence that connects your world.</p>'),true);
 eq(html.includes('<title>TRIN3OS — Three pillars. One intelligence.</title>'),true);
 eq(html.includes('aria-label="TRIN3OS"'),true);eq(html.includes('ASK TRIN3OS'),true);eq(html.includes('TRIN3OS Founder'),true);eq(html.includes('stroke="#50c8ff"'),true);
-const manifestResponse=await worker.fetch(new Request(origin+'/social/manifest.webmanifest'),env);eq((await manifestResponse.json()).short_name,'TRIN3OS');
+const brandedManifestResponse=await worker.fetch(new Request(origin+'/social/manifest.webmanifest'),env);eq((await brandedManifestResponse.json()).short_name,'TRIN3OS');
 const brandedIdentity=await call('personalAI',{text:'What is TRIN3OS?',consent:true},ownerCookie);eq(brandedIdentity.body.platformInfo,true);eq(brandedIdentity.body.text.includes('TRIN3OS'),true);
 eq(html.includes('EXPLORE <b>•</b> CREATE <b>•</b> DISCOVER'),false);
 eq(html.includes('Your AI partner for ideas, answers and deeper discovery.'),false);
