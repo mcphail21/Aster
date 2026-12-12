@@ -704,7 +704,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V34\.1 · T3 REFERENCE LAYOUT/);
+assert.match(html,/V34\.2 · T3 REFERENCE LAYOUT/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -823,7 +823,7 @@ eq(html.includes('id="moreNav"'),false);eq(html.includes('id="openPlans"'),false
 eq(html.includes('aria-label="Open advanced AI for attachments"'),false);
 eq(rendered.includes('prompt('),false);
 const navHtml=html.slice(html.indexOf('<nav class="chrome-nav refine-nav"'),html.indexOf('</nav>',html.indexOf('<nav class="chrome-nav refine-nav"')));
-eq([...navHtml.matchAll(/data-tab="([^"]+)"/g)].map(m=>m[1]).join(','),'home,feed,personal,profile');
+eq([...navHtml.matchAll(/data-tab="([^"]+)"/g)].map(m=>m[1]).join(','),'home,feed,personal,inbox,profile');
 const homeHtml=html.slice(html.indexOf('<section id="home"'),html.indexOf('<section id="personal"'));
 eq(homeHtml.includes('id="personalForm"'),false);eq(homeHtml.includes('id="homeAsk"'),true);
 const uiIds=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);eq(new Set(uiIds).size,uiIds.length);
@@ -961,7 +961,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V34.1 · T3 REFERENCE LAYOUT'),true);
+eq(html.includes('V34.2 · T3 REFERENCE LAYOUT'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
