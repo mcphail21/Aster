@@ -371,4 +371,32 @@ body[data-membership-style]:not([data-membership-style="free"]) #personalForm{bo
 #intelligenceRequest .t3-request-extra>summary::-webkit-details-marker{display:initial}
 #intelligenceRequest #advancedAIStatus[data-available=false]{display:none}
 #intelligenceRequest .t3-request-note{margin:12px 0 0}
+
+/* V35.2 — a single slow planet track preserves spacing and upright, tappable social links.
+   Each decorative ring and its satellite rotate together at their own pace. */
+#profileOrbit{overflow:hidden}
+#profileOrbit .orbit-avatar{z-index:3}
+#profileOrbit .t3-orbit-track{position:absolute;inset:0;z-index:2;pointer-events:none;transform-origin:50% 50%}
+#profileOrbit .t3-orbit-track .t3-orbit-spokes{z-index:-1;pointer-events:none}
+#profileOrbit .t3-orbit-track .orbit-node{pointer-events:auto;min-width:44px;min-height:44px;touch-action:manipulation;transform-origin:50% 50%}
+#profileOrbit .t3-orbit-track .orbit-node span{pointer-events:none}
+#profileOrbit .t3-orbit-ring,#profileOrbit .t3-orbit-dotted{transform-box:view-box;transform-origin:50% 50%}
+#profileOrbit.orbit-no-links .t3-orbit-track{display:none}
+#t3OrbitPause{display:block;margin:-4px auto 8px;min-height:44px;padding:5px 13px;border:1px solid #304b5c;border-radius:22px;background:#071019;color:#a9c8da;font-size:12px}
+#t3OrbitPause[hidden],body.t3-motion-off #t3OrbitPause{display:none!important}
+@keyframes t3OrbitClockwise{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}
+@keyframes t3OrbitUpright{from{transform:translate(-50%,-50%) rotate(0deg)}to{transform:translate(-50%,-50%) rotate(-360deg)}}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.t3-motion-off) #profileOrbit .t3-orbit-track{animation:t3OrbitClockwise 120s linear infinite}
+ body:not(.t3-motion-off) #profileOrbit .t3-orbit-track .orbit-node{animation:t3OrbitUpright 120s linear infinite}
+ body:not(.t3-motion-off) #profileOrbit .t3-orbit-dotted{animation:t3OrbitClockwise 140s linear infinite}
+ body:not(.t3-motion-off) #profileOrbit .t3-orbit-ring:nth-of-type(1){animation:t3OrbitClockwise 64s linear infinite}
+ body:not(.t3-motion-off) #profileOrbit .t3-orbit-ring:nth-of-type(2){animation:t3OrbitClockwise 84s linear infinite reverse}
+ body:not(.t3-motion-off) #profileOrbit .t3-orbit-ring:nth-of-type(3){animation:t3OrbitClockwise 104s linear infinite}
+ body:not(.t3-motion-off) #profileOrbit .t3-orbit-ring:nth-of-type(4){animation:t3OrbitClockwise 124s linear infinite reverse}
+}
+#profileOrbit.t3-orbit-paused *,#profileOrbit.t3-orbit-touch *,#profileOrbit:has(.orbit-node:focus-visible) *,body.t3-page-hidden #profileOrbit *{animation-play-state:paused!important}
+@media(hover:hover) and (pointer:fine){#profileOrbit:hover *{animation-play-state:paused!important}}
+body.t3-motion-off #profileOrbit *{animation:none!important}
+@media(prefers-reduced-motion:reduce){#profileOrbit *{animation:none!important}#t3OrbitPause{display:none!important}}
 `;
