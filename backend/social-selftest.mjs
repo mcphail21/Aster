@@ -17,7 +17,7 @@ const worker=makeWorker(async(url,opts)=>{sent.push(JSON.parse(opts.body));if(du
 async function call(op,data={},cookie='',override=origin){const r=await worker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:override,'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({...data,op})}),env);return {status:r.status,body:await r.json(),cookie:r.headers.get('Set-Cookie')};}
 async function authAttempt(op,data,ip,forwarded='198.51.100.1'){return worker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','CF-Connecting-IP':ip,'X-Forwarded-For':forwarded},body:JSON.stringify({...data,op})}),env);}
 let n=0;const eq=(actual,expected)=>{assert.equal(actual,expected);n++;};
-const rootPage=await worker.fetch(new Request(origin+'/'),env);eq(rootPage.status,302);eq(rootPage.headers.get('Location'),origin+'/social');assert.match(html,/V18\.3 · ATLAS/);assert.match(html,/id="homePreview"/);assert.match(html,/class="reference-header-art" src="data:image\/svg\+xml,/);assert.match(html,/class="reference-hero-art" src="data:image\/svg\+xml,/);assert.match(html,/id="personalForm" class="atlas-composer"/);assert.match(html,/id="reaction-agree"/);
+const rootPage=await worker.fetch(new Request(origin+'/'),env);eq(rootPage.status,302);eq(rootPage.headers.get('Location'),origin+'/social');assert.match(html,/V36\.1 · BRAND IDENTITY FOUNDATION/);assert.match(html,/id="homePreview"/);assert.match(html,/class="reference-header-art" src="data:image\/svg\+xml,/);assert.match(html,/class="reference-hero-art" src="data:image\/svg\+xml,/);assert.match(html,/id="personalForm" class="atlas-composer"/);assert.match(html,/id="reaction-agree"/);
 const page=await worker.fetch(new Request(origin+'/social'),env);eq(page.status,200);assert.match(page.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
 const pageCsp=page.headers.get('Content-Security-Policy'),pageNonce=pageCsp.match(/'nonce-([a-f0-9]{64})'/)?.[1];
 eq(typeof pageNonce,'string');eq(pageCsp.split(';').find(x=>x.trim().startsWith('script-src ')).includes("'unsafe-inline'"),false);
@@ -706,7 +706,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V35\.6 · GROUP UNITY EMBLEM/);
+assert.match(html,/V36\.1 · BRAND IDENTITY FOUNDATION/);
 // Audit the rendered markup, rather than counting CSS selectors or JavaScript strings.
 const auditMarkup=html.slice(html.indexOf('</style>'),html.indexOf('<script>'));
 const auditIds=[...auditMarkup.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);
