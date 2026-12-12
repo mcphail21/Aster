@@ -704,7 +704,7 @@ for(const [cls,w,h] of [['reference-header-art',1600,512],['reference-hero-art',
  eq(svg.includes('feGaussianBlur'),false);
 }
 eq(html.includes('atlas-art-sharpen'),false);
-assert.match(html,/V34\.3 · T3 CINEMATIC EMBLEM/);
+assert.match(html,/V34\.4 · HOME AI CHAT/);
 // V25.2: return button only when viewing another person's profile.
 assert.match(html, /id="ownProfile" hidden>Back to my profile/);
 assert.match(rendered, /\$\("ownProfile"\)\.hidden=p\.own/);
@@ -961,7 +961,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V34.3 · T3 CINEMATIC EMBLEM'),true);
+eq(html.includes('V34.4 · HOME AI CHAT'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
