@@ -98,6 +98,9 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await load(a,'home');await fits(a,'home');
   await a.waitForFunction(()=>['#t3HomeEmblem','.t3-header-wordmark','.t3-nav-emblem'].every(s=>{const el=document.querySelector(s);return el?.complete&&el.naturalWidth>0;}));
   await contains(a,'#t3MembershipLabel','TRIN3OS FOUNDER');
+  const artwork=await a.locator('#t3HomeEmblem').evaluate(el=>{const style=getComputedStyle(el),r=el.getBoundingClientRect();return {blend:style.mixBlendMode,mask:style.maskImage||style.webkitMaskImage,ratio:r.width/r.height,original:el.naturalWidth/el.naturalHeight,stage:el.parentElement.className};});
+  assert.equal(artwork.blend,'screen');assert.ok(artwork.mask.includes('linear-gradient'),'Logo edge mask missing');assert.ok(Math.abs(artwork.ratio-artwork.original)<0.04,'Logo aspect ratio distorted');assert.equal(artwork.stage,'t3-home-brand');
+
   // Regression: actual header element bounds, including minimum mobile control widths.
   for(const width of [320,390,430]){
    await a.setViewportSize({width,height:844});
