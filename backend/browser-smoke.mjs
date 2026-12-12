@@ -353,6 +353,10 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   // Verify install assets are served with expected content types and decode real image payloads.
   const manifestResponse=await worker.fetch(new Request(origin+'/social/manifest.webmanifest'),env);
   assert.equal(manifestResponse.status,200);const manifest=await manifestResponse.json();assert.equal(manifest.start_url,'/social');
+  assert.equal(manifest.short_name,'TRIN3OS');assert.equal(manifest.name,'TRIN3OS — Three pillars. One intelligence.');
+  const release=await worker.fetch(new Request(origin+'/social/version.json'),env);assert.equal(release.headers.get('Cache-Control'),'no-store');assert.equal((await release.json()).version,'V36.1');
+  await a.locator('#asterBuild').evaluate(el=>{if(!el.textContent.includes('V36.1'))throw Error('Displayed build does not match release');});
+  const brandedIcon=await a.evaluate(async()=>{const img=new Image();img.src='/social/icon.svg';await img.decode();const c=document.createElement('canvas');c.width=512;c.height=512;const x=c.getContext('2d');x.drawImage(img,0,0,512,512);const d=x.getImageData(0,0,512,512).data;let bright=0,blue=0;for(let i=0;i<d.length;i+=4){if(Math.max(d[i],d[i+1],d[i+2])>170)bright++;if(d[i+2]>80&&d[i+2]>d[i]*1.4)blue++;}return {bright,blue};});assert.ok(brandedIcon.bright>3000&&brandedIcon.blue>3000,'Original metallic app icon must render, not just decode: '+JSON.stringify(brandedIcon));
   for(const icon of manifest.icons){const res=await worker.fetch(new Request(origin+icon.src),env);assert.equal(res.status,200,icon.src);assert.ok(res.headers.get('Content-Type').startsWith(icon.type),icon.src);}
   await load(a,'home');
   const installImages=await a.evaluate(async paths=>{const results=[];for(const path of paths){const img=new Image();img.src=path;await img.decode();results.push(img.naturalWidth>0&&img.naturalHeight>0);}return results;},manifest.icons.map(x=>x.src));assert.ok(installImages.every(Boolean),'Install image decode failed');
