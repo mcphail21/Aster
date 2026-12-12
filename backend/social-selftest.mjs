@@ -340,7 +340,7 @@ eq((await call('personalState',{},ownerCookie)).body.sharingAllowed,false);
 eq((await call('personalConsent',{allow:true},ownerCookie)).body.sharingAllowed,true);
 const identityThread=(await call('personalCreate',{},ownerCookie)).body.thread;
 const statusReply=await call('personalAI',{thread:identityThread.id,text:'How developed are you?',consent:true},ownerCookie);
-eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V32.4'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
+eq(statusReply.status,200);eq(statusReply.body.platformInfo,true);eq(statusReply.body.text.includes('V36.1'),true);eq(statusReply.body.thread.turns.length,1);eq(sent.length,beforeIdentity);
 eq((await call('personalForget',{},ownerCookie)).status,200);
 
 const revealSource=rendered.slice(rendered.indexOf('async function revealPersonal('),rendered.indexOf('async function sendPersonal('));
@@ -601,7 +601,8 @@ now+=86400000;
 const manifestResponse=await worker.fetch(new Request(origin+'/social/manifest.webmanifest'),env);eq(manifestResponse.status,200);
 const manifestData=await manifestResponse.json();eq(manifestData.start_url,'/social');eq(manifestData.display,'standalone');
 const iconResponse=await worker.fetch(new Request(origin+'/social/icon-180.png'),env);eq(iconResponse.status,200);eq(iconResponse.headers.get('Content-Type'),'image/png');eq(new Uint8Array(await iconResponse.arrayBuffer())[0],137);
-eq((await worker.fetch(new Request(origin+'/social/icon.svg'),env)).status,200);
+const brandIcon=await worker.fetch(new Request(origin+'/social/icon.svg'),env);eq(brandIcon.status,200);assert.match(await brandIcon.text(),/<image href="data:image\/webp;base64,/);
+const releaseResponse=await worker.fetch(new Request(origin+'/social/version.json'),env);eq(releaseResponse.status,200);eq(releaseResponse.headers.get('Cache-Control'),'no-store');eq((await releaseResponse.json()).version,'V36.1');
 const deniedLegacy=await worker.fetch(new Request(origin+'/v1/session',{method:'POST',headers:{Authorization:'Bearer '+codes.other,'Content-Type':'application/json'},body:JSON.stringify({consent:true})}),env);eq(deniedLegacy.status,401);
 const beforePublicSource=sourceCalls,beforePublicAI=sent.length;
 eq((await call('publicClaim',{claim:'Plants use light',topic:'Photosynthesis',publicTopic:true,consent:false},ownerCookie)).status,400);eq(sourceCalls,beforePublicSource);eq(sent.length,beforePublicAI);
@@ -968,7 +969,7 @@ const events=(await response.text()).trim().split('\n').map(line=>JSON.parse(lin
 const done=events.find(e=>e.type==='done');
 eq(done.localPlanner,true);eq(done.taskDraft.title,'phone estate agent on monday');eq(sent.length,v28Sent);
 eq((await call('plannerList',{},ownerCookie)).body.items.length,before);
-eq(html.includes('V35.6 · GROUP UNITY EMBLEM'),true);
+eq(html.includes('V36.1 · BRAND IDENTITY FOUNDATION'),true);
 }
 // V30.3: temporal questions use the actual server clock, without provider calls.
 {
