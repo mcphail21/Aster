@@ -139,8 +139,8 @@ body[data-membership-style] .refine-nav .chrome-primary{border:0!important;box-s
 #feed .feed-post{margin:8px 0;padding:12px;border-radius:13px}
 #feed .feed-avatar{width:35px;height:35px}
 #feed .feed-interactions button{min-height:40px}
-body[data-screen=personal] main>.atlas-header,body[data-screen=personal] #app>.chrome-nav{display:none!important}
-body[data-screen=personal].atlas-on-home #app:not([hidden]){padding-bottom:max(7px,env(safe-area-inset-bottom))}
+body[data-screen=personal] main>.atlas-header{display:none!important}
+body[data-screen=personal].atlas-on-home #app:not([hidden]){padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 body[data-screen=personal] #personal{margin-top:0;padding-top:0}
 #personal .personal-toolbar{display:grid;grid-template-columns:32px 32px minmax(0,1fr) 32px 32px;min-height:48px;gap:3px;padding:3px 0 7px}
 #personal .personal-toolbar>button,#personal .personal-toolbar .ai-options>summary{min-width:32px;min-height:44px;width:32px;padding:0}
@@ -202,4 +202,44 @@ body.t3-founder-screen #operatorDetails>summary{display:none}
 .t3-founder-on{margin-left:auto;font-size:11px;background:#075e83;border:1px solid #25c6ff;border-radius:20px;padding:5px 8px;color:#fff}
 @media(max-width:350px){#home .t3-quick-grid{gap:6px}#home .t3-quick-grid button:not([hidden]){font-size:12px}.t3-founder-header{gap:8px}#t3FounderAvatar{width:68px;height:68px;flex-basis:68px}}
 @media(max-height:620px){#home .t3-home-emblem{height:clamp(110px,25dvh,155px)}#home .t3-quick-grid button:not([hidden]){min-height:60px}#home .t3-quick-grid{margin-top:9px;gap:7px}}
+
+/* V34.1: one grid owns header geometry. No absolute left/right offsets or mismatched min widths. */
+body:has(#app:not([hidden])) main>.atlas-header{
+ display:grid;grid-template-columns:44px 44px minmax(0,1fr) 44px 44px;
+ grid-template-rows:48px;column-gap:0;align-items:center;justify-items:center;
+ box-sizing:border-box;width:100%;height:48px!important;min-height:48px!important;max-height:48px!important;
+ padding:0!important;aspect-ratio:auto;overflow:visible;
+}
+body[data-membership-style]:not([data-membership-style="free"]) main:has(#app:not([hidden]))>.atlas-header{border:0!important;box-shadow:none!important}
+body:has(#app:not([hidden])) main>.atlas-header>.atlas-round,
+body:not(.refine-home) main:has(#app:not([hidden]))>.atlas-header>.atlas-round{
+ position:relative!important;inset:auto!important;box-sizing:border-box!important;display:grid;place-items:center;
+ width:44px!important;height:44px!important;min-width:44px!important;max-width:44px!important;min-height:44px!important;max-height:44px!important;
+ margin:0;padding:0!important;border:0!important;border-radius:50%!important;background:transparent!important;box-shadow:none!important;
+}
+body:has(#app:not([hidden])) main>.atlas-header>#homeProfileMenu{grid-column:1;grid-row:1;overflow:visible}
+body:has(#app:not([hidden])) main>.atlas-header>#homeSearch{grid-column:4;grid-row:1}
+body:has(#app:not([hidden])) main>.atlas-header>#homeInbox{grid-column:5;grid-row:1}
+body:has(#app:not([hidden])) main>.atlas-header>.atlas-accessible-brand,
+body:not(.refine-home) main:has(#app:not([hidden]))>.atlas-header>.atlas-accessible-brand{
+ grid-column:3;grid-row:1;position:relative!important;inset:auto!important;
+ width:100%;min-width:0;height:100%;overflow:visible;clip-path:none;
+ display:flex;align-items:center;justify-content:center;margin:0;padding:0!important;
+}
+body:has(#app:not([hidden])) main>.atlas-header .t3-header-wordmark{width:min(100%,166px);max-width:100%;height:auto;max-height:30px;object-fit:contain;display:block}
+body:has(#app:not([hidden])) #homeProfileMenu #headerAvatar{
+ box-sizing:border-box!important;width:34px!important;height:34px!important;min-width:34px!important;max-width:34px!important;min-height:34px!important;max-height:34px!important;
+ aspect-ratio:1/1;border-radius:50%!important;display:block;overflow:hidden;border:1px solid #00b4ff;line-height:32px;text-align:center;flex:none;
+ outline:0!important;box-shadow:0 0 7px var(--ring-glow,#00b4ff55)!important;
+}
+body:has(#app:not([hidden])) #headerAvatar img{display:block;width:100%!important;height:100%!important;max-width:none;max-height:none;object-fit:cover;object-position:center;border-radius:50%}
+body:has(#app:not([hidden])) main>.atlas-header>.atlas-round>svg{width:22px;height:22px;display:block}
+body:has(#app:not([hidden])) #homeInbox .notice-badge{right:0;top:0}
+body[data-screen=personal] #app>.chrome-nav{display:block!important}
+body[data-screen=personal] #personalForm{margin-bottom:0;flex-shrink:0}
+body[data-screen=personal] #personalScroll{min-height:0;flex:1 1 0}
+@media(max-height:440px){
+ body[data-screen=personal].atlas-on-home #app:not([hidden]){padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+ body[data-screen=personal] #personal:not([hidden]){min-height:300px}
+}
 `;
