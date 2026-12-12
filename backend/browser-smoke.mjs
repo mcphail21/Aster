@@ -110,18 +110,21 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   }
   await a.setViewportSize({width:390,height:844});
   await click(a,'[data-tab="feed"]');await click(a,'#t3Hub');
-  await a.locator('#home').waitFor({state:'visible'});
-  assert.equal(await a.locator('#profileDrawer').isVisible(),false,'Centre emblem must not open sidebar');
-  await click(a,'[data-tab="personal"]');await a.locator('#personal').waitFor({state:'visible'});
+  await a.locator('#personal').waitFor({state:'visible'});
+  assert.equal(await a.locator('#profileDrawer').isVisible(),false,'Centre emblem must open AI, not sidebar');
   assert.equal(await a.locator('.chrome-nav').isVisible(),true,'AI navigation disappeared');
   assert.equal(await a.locator('[data-tab="personal"]').getAttribute('aria-pressed'),'true');
   const position=await a.evaluate(()=>({composer:document.getElementById('personalForm').getBoundingClientRect().bottom,hub:document.getElementById('t3Hub').querySelector('img').getBoundingClientRect().top}));
   assert.ok(position.composer<=position.hub+1,'AI composer overlaps centre navigation: '+JSON.stringify(position));
-  await click(a,'#t3Hub');await a.locator('#home').waitFor({state:'visible'});
+  await click(a,'[data-tab="inbox"]');await a.locator('#inbox').waitFor({state:'visible'});
+  assert.equal(await a.locator('[data-tab="inbox"]').getAttribute('aria-pressed'),'true');
+  await contains(a,'[data-tab="inbox"]','Messages');
+  await click(a,'#t3Hub');await a.locator('#personal').waitFor({state:'visible'});
   assert.equal(await a.locator('#profileDrawer').isVisible(),false);
+  await click(a,'[data-tab="home"]');await a.locator('#home').waitFor({state:'visible'});
 
   assert.deepEqual(await a.locator('.t3-quick-grid button:visible').evaluateAll(nodes=>nodes.map(n=>n.id).sort()),['focusAI','homePlanner','t3Create','t3Discover','t3Home'].sort());
-  assert.deepEqual(await a.locator('.chrome-primary>button').evaluateAll(nodes=>nodes.map(n=>n.dataset.tab||n.id)),['home','feed','t3Hub','personal','profile']);
+  assert.deepEqual(await a.locator('.chrome-primary>button').evaluateAll(nodes=>nodes.map(n=>n.dataset.tab||n.id)),['home','feed','personal','inbox','profile']);
   await a.locator('#t3HomeEmblem').waitFor({state:'visible'});
   const geom=await a.locator('.t3-quick-grid button:visible').evaluateAll(nodes=>Object.fromEntries(nodes.map(n=>[n.id,{x:n.offsetLeft,y:n.offsetTop,w:n.offsetWidth}])));
   assert.equal(geom.t3Home.y,geom.t3Discover.y);assert.equal(geom.t3Home.y,geom.t3Create.y);assert.equal(geom.homePlanner.y,geom.focusAI.y);assert.ok(geom.homePlanner.y>geom.t3Home.y);
