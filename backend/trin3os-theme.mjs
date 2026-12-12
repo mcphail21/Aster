@@ -294,4 +294,57 @@ body[data-screen=personal] #personalScroll{min-height:0;flex:1 1 0}
 #home .t3-home-ai-form .atlas-send svg{width:24px;height:24px}
 body[data-screen=home].atlas-on-home #app:not([hidden]){padding-bottom:calc(84px + env(safe-area-inset-bottom))}
 @media(max-width:350px){#home .t3-home-ai-form{gap:5px;padding-left:6px}#home .t3-home-ai-icon{width:26px;height:26px;flex-basis:26px}}
+
+/* V35: lightweight, local cinematic atmosphere. Decorative layers never receive input,
+   do not affect layout, and animate only opacity. No images, network or canvas loop. */
+body{isolation:isolate;background:#000}
+#t3Atmosphere{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;user-select:none;background:radial-gradient(ellipse at 50% 26%,#04101c 0,transparent 52%),#000}
+#t3Atmosphere>span{position:absolute;inset:0;pointer-events:none;opacity:.48;background-repeat:no-repeat}
+#t3Atmosphere>span:nth-child(1){background-image:radial-gradient(circle at 8% 11%, #c1dfff82 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 73% 7%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 38% 23%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 91% 26%, #c1dfff82 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 15% 42%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 83% 48%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 5% 69%, #c1dfff82 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 57% 76%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 95% 89%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 26% 91%, #c1dfff82 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 45% 52%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 70% 63%, #639cc361 0 0.55px, transparent 1.25px);opacity:.54}
+#t3Atmosphere>span:nth-child(2){background-image:radial-gradient(circle at 22% 6%, #c1dfff82 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 89% 13%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 5% 30%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 68% 34%, #c1dfff82 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 31% 47%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 96% 59%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 17% 74%, #c1dfff82 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 62% 91%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 42% 12%, #639cc361 0 0.55px, transparent 1.25px),
+ radial-gradient(circle at 77% 83%, #c1dfff82 0 0.55px, transparent 1.25px);opacity:.35}
+#t3Atmosphere>span:nth-child(3){background-image:radial-gradient(circle at 14% 21%, #94d8ff9c 0 0.9px, transparent 1.65px),
+ radial-gradient(circle at 86% 34%, #94d8ff9c 0 0.9px, transparent 1.65px),
+ radial-gradient(circle at 32% 59%, #94d8ff9c 0 0.9px, transparent 1.65px),
+ radial-gradient(circle at 91% 72%, #94d8ff9c 0 0.9px, transparent 1.65px),
+ radial-gradient(circle at 7% 87%, #94d8ff9c 0 0.9px, transparent 1.65px),
+ radial-gradient(circle at 55% 4%, #94d8ff9c 0 0.9px, transparent 1.65px);opacity:.40}
+#app>section:not(.atlas-home):not(#conversation):not(#directChat){background:transparent}
+body.refine-home #home .atlas-hero,body.refine-home[data-membership-style] #home .atlas-hero{background:transparent}
+#home .t3-home-brand{background:transparent}
+#home .t3-home-brand::before{opacity:.85}
+#personalScroll .personal-toolbar{background:#000}
+@keyframes t3Starlight{0%,100%{opacity:.26}45%{opacity:.76}70%{opacity:.39}}
+@keyframes t3HaloBreath{0%,100%{opacity:.70}50%{opacity:1}}
+@keyframes t3NavLight{0%,100%{opacity:.91}50%{opacity:1}}
+@media(prefers-reduced-motion:no-preference){
+ body:not(.t3-motion-off):not(.t3-page-hidden) #t3Atmosphere>span:nth-child(1){animation:t3Starlight 11s ease-in-out infinite}
+ body:not(.t3-motion-off):not(.t3-page-hidden) #t3Atmosphere>span:nth-child(2){animation:t3Starlight 17s ease-in-out -5s infinite}
+ body:not(.t3-motion-off):not(.t3-page-hidden) #t3Atmosphere>span:nth-child(3){animation:t3Starlight 23s ease-in-out -11s infinite}
+ body:not(.t3-motion-off):not(.t3-page-hidden) #home .t3-home-brand::before{animation:t3HaloBreath 8s ease-in-out infinite}
+ body:not(.t3-motion-off):not(.t3-page-hidden) #t3Hub .t3-nav-emblem{animation:t3NavLight 6s ease-in-out infinite}
+ body:not(.t3-motion-off) #home .t3-quick-grid button,body:not(.t3-motion-off) .chrome-primary button,body:not(.t3-motion-off) #home .atlas-send,body:not(.t3-motion-off) #personalForm .atlas-send{transition:transform .14s ease,background-color .14s ease}
+ body:not(.t3-motion-off) #home .t3-quick-grid button:active,body:not(.t3-motion-off) .chrome-primary button:active,body:not(.t3-motion-off) #home .atlas-send:active,body:not(.t3-motion-off) #personalForm .atlas-send:active{transform:scale(.97)}
+}
+body.t3-motion-off #t3Atmosphere>span,body.t3-motion-off #home .t3-home-brand::before,body.t3-motion-off #t3Hub .t3-nav-emblem{animation:none!important}
+@media(prefers-reduced-motion:reduce){#t3Atmosphere>span,#home .t3-home-brand::before,#t3Hub .t3-nav-emblem{animation:none!important}}
 `;
