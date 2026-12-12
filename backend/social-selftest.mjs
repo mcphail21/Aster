@@ -15,6 +15,7 @@ let sourceCalls=0, emails=[], duringInference=null;
 const sourceFetch=async (url,opts)=>{if(String(url)==='https://api.resend.com/emails'){emails.push(JSON.parse(opts.body));return new Response(JSON.stringify({id:'mock-email'}),{status:200});}sourceCalls++;if(url.hostname==='en.wikipedia.org')return new Response(JSON.stringify({query:{pages:[{pageid:42,ns:0,title:'Photosynthesis',extract:'Photosynthesis converts light energy into chemical energy.',revisions:[{revid:123}]}]}}));if(url.hostname==='www.ebi.ac.uk')return new Response(JSON.stringify({resultList:{result:[{id:'123456',source:'MED',title:'Photosynthesis in plants',pubYear:'2024'}]}}));throw Error('Unexpected domain');};
 const worker=makeWorker(async(url,opts)=>{sent.push(JSON.parse(opts.body));if(duringInference){const hook=duringInference;duringInference=null;await hook();}return new Response(JSON.stringify({model:'mock/free',choices:[{message:{content:'A playful answer'},finish_reason:'stop'}]}));},sourceFetch);
 async function call(op,data={},cookie='',override=origin){const r=await worker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:override,'Content-Type':'application/json',Cookie:cookie},body:JSON.stringify({...data,op})}),env);return {status:r.status,body:await r.json(),cookie:r.headers.get('Set-Cookie')};}
+async function authAttempt(op,data,ip,forwarded='198.51.100.1'){return worker.fetch(new Request(origin+'/social/api',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','CF-Connecting-IP':ip,'X-Forwarded-For':forwarded},body:JSON.stringify({...data,op})}),env);}
 let n=0;const eq=(actual,expected)=>{assert.equal(actual,expected);n++;};
 const rootPage=await worker.fetch(new Request(origin+'/'),env);eq(rootPage.status,302);eq(rootPage.headers.get('Location'),origin+'/social');assert.match(html,/V18\.3 · ATLAS/);assert.match(html,/id="homePreview"/);assert.match(html,/class="reference-header-art" src="data:image\/svg\+xml,/);assert.match(html,/class="reference-hero-art" src="data:image\/svg\+xml,/);assert.match(html,/id="personalForm" class="atlas-composer"/);assert.match(html,/id="reaction-agree"/);
 const page=await worker.fetch(new Request(origin+'/social'),env);eq(page.status,200);assert.match(page.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/);
@@ -33,6 +34,21 @@ eq((await call('login',{invite:'wrong',adult:true,agree:true})).status,401);
 const login=async(id,ref)=>{const r=await call('login',{invite:codes[id],adult:true,agree:true,ref});eq(r.status,200);assert.match(r.cookie,/HttpOnly; Secure; SameSite=Strict; Max-Age=2592000/);return r.cookie.split(';')[0];};
 const a=await login('owner'),ref=(await call('me',{},a)).body.referral,b=await login('friend',ref),c=await login('other');
 eq((await call('me',{},a)).status,200);
+// Authentication abuse protection: limits are server-side, source-scoped and expire.
+{
+ const ip='192.0.2.10',otherIP='192.0.2.11',bad={invite:'wrong',adult:true,agree:true};
+ for(let i=0;i<30;i++)eq((await authAttempt('login',bad,ip,'198.51.100.'+(i+1))).status,401);
+ const blocked=await authAttempt('login',{...bad,invite:codes.owner},ip);
+ eq(blocked.status,429);eq(blocked.headers.get('Retry-After'),'300');eq(blocked.headers.get('Set-Cookie'),null);
+ eq((await authAttempt('login',bad,otherIP)).status,401);
+ eq((await call('me',{},a)).status,200);
+ eq((await call('authAttempt',{kind:'invite',bucket:'000'},a)).status,404);
+ now+=299000;
+ const almost=await authAttempt('login',bad,ip);eq(almost.status,429);eq(almost.headers.get('Retry-After'),'1');
+ now+=1000;eq((await authAttempt('login',bad,ip)).status,401);
+ const stored=[...instance('aster-social-v1').map.entries()].filter(([k])=>k.startsWith('auth:attempt:v1:'));
+ assert(stored.every(([k,v])=>/^auth:attempt:v1:(invite|emailLink):[a-f0-9]{3}$/.test(k)&&Object.keys(v).sort().join(',')==='count,until'));
+}
  // ASTER Connect uses the authenticated account, never a requested identity.
  eq((await call('friendQR')).status,401);
  eq((await call('friendQR',{},a,'https://evil.example')).status,403);
@@ -195,6 +211,14 @@ eq((await call('authStatus')).body.emailRegistration,false);
 eq((await call('emailStart',{kind:'register',email:'person@example.com',username:'new_user',adult:true,agree:true})).status,503);
 env.PUBLIC_REGISTRATION_ENABLED='true';env.RESEND_API_KEY='mock-email-key';env.AUTH_FROM_EMAIL='ASTER <test@example.com>';
 eq((await call('authStatus')).body.emailRegistration,true);
+{
+ const ip='192.0.2.20',otherIP='192.0.2.21',bad={token:'0'.repeat(64)};
+ for(let i=0;i<15;i++)eq((await authAttempt('emailFinish',bad,ip)).status,401);
+ const blocked=await authAttempt('emailFinish',bad,ip);eq(blocked.status,429);eq(blocked.headers.get('Retry-After'),'300');eq(blocked.headers.get('Set-Cookie'),null);
+ eq((await authAttempt('emailFinish',bad,otherIP)).status,401);
+ eq((await authAttempt('login',{invite:'wrong',adult:true,agree:true},ip)).status,401);
+ now+=300000;eq((await authAttempt('emailFinish',bad,ip)).status,401);
+}
 const reg={kind:'register',email:'person@example.com',username:'new_user',adult:true,agree:true};
 eq((await call('emailStart',{...reg,adult:false})).status,400);
 eq((await call('emailStart',{...reg,username:'owner'})).status,200);eq(emails.length,0);
