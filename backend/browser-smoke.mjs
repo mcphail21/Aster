@@ -96,6 +96,11 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   let documentRequests=0;
   await a.route('**/social/document-assets/**',async route=>{documentRequests++;await route.abort();});
   await load(a,'home');await fits(a,'home');
+  await a.waitForFunction(()=>['#t3HomeEmblem','.t3-header-wordmark','.t3-nav-emblem'].every(s=>{const el=document.querySelector(s);return el?.complete&&el.naturalWidth>0;}));
+  await contains(a,'#t3MembershipLabel','TRIN3OS FOUNDER');
+  await click(a,'#t3Discover');await a.locator('#feed').waitFor({state:'visible'});await fits(a,'cinematic feed');
+  await click(a,'[data-tab="home"]');
+
   await click(a,'#homeMessages');await a.locator('#inbox').waitFor({state:'visible'});
   await click(a,'[data-tab="home"]');await a.locator('#home').waitFor({state:'visible'});
   await click(a,'#homePlanner');await a.locator('#planner').waitFor({state:'visible'});
