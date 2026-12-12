@@ -177,9 +177,9 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   assert.equal((await orbitStyle()).name,'none');
   await a.emulateMedia({reducedMotion:'no-preference'});
   assert.equal((await orbitStyle()).name,'t3OrbitClockwise');assert.equal((await orbitStyle()).duration,'120s');
-  const sample=()=>a.evaluate(()=>{const root=document.getElementById('profileOrbit'),track=root.querySelector('.t3-orbit-track'),node=track.querySelector('.orbit-node'),avatar=root.querySelector('.orbit-avatar');const m=new DOMMatrix(getComputedStyle(track).transform),n=new DOMMatrix(getComputedStyle(node).transform),r=m.multiply(n),p=node.getBoundingClientRect(),v=avatar.getBoundingClientRect();return {x:p.x+p.width/2,y:p.y+p.height/2,ax:v.x+v.width/2,ay:v.y+v.height/2,upright:Math.abs(r.b)+Math.abs(r.c),width:p.width};});
-  const before=await sample();await a.waitForFunction(({x,y})=>{const r=document.querySelector('#profileOrbit .orbit-node').getBoundingClientRect();return Math.hypot(r.x+r.width/2-x,r.y+r.height/2-y)>1.5;},before,{timeout:4000});
-  const after=await sample();assert.ok(Math.hypot(after.ax-before.ax,after.ay-before.ay)<1,'Avatar moved');assert.ok(after.upright<.05,'Social icon rotated away from upright');assert.ok(after.width>=43.5,'Social icon tap target too small');
+  const sample=()=>a.evaluate(()=>{const root=document.getElementById('profileOrbit'),track=root.querySelector('.t3-orbit-track'),node=track.querySelector('.orbit-node'),avatar=root.querySelector('.orbit-avatar');const m=new DOMMatrix(getComputedStyle(track).transform),n=new DOMMatrix(getComputedStyle(node).transform),r=m.multiply(n),p=node.getBoundingClientRect(),v=avatar.getBoundingClientRect(),o=root.getBoundingClientRect();return {x:p.x+p.width/2-o.x,y:p.y+p.height/2-o.y,ax:v.x+v.width/2-o.x,ay:v.y+v.height/2-o.y,cx:o.width/2,cy:o.height/2,upright:Math.abs(r.b)+Math.abs(r.c),width:p.width};});
+  const before=await sample();await a.waitForFunction(({x,y})=>{const r=document.querySelector('#profileOrbit .orbit-node').getBoundingClientRect(),o=document.getElementById('profileOrbit').getBoundingClientRect();return Math.hypot(r.x+r.width/2-o.x-x,r.y+r.height/2-o.y-y)>1.5;},before,{timeout:4000});
+  const after=await sample();assert.ok(Math.hypot(after.ax-after.cx,after.ay-after.cy)<1&&Math.hypot(before.ax-before.cx,before.ay-before.cy)<1,'Avatar not stationary at orbit centre: '+JSON.stringify({before,after}));assert.ok(after.upright<.05,'Social icon rotated away from upright');assert.ok(after.width>=43.5,'Social icon tap target too small');
   const durations=await a.locator('#profileOrbit .t3-orbit-ring').evaluateAll(els=>els.map(el=>getComputedStyle(el).animationDuration));assert.equal(new Set(durations).size,4);
   await firstPlanet.dispatchEvent('pointerdown');assert.equal((await orbitStyle()).state,'paused');
   await firstPlanet.dispatchEvent('pointerup');assert.equal((await orbitStyle()).state,'running');
@@ -187,7 +187,7 @@ for(const [name,engine] of [['chromium',chromium],['webkit',webkit]]){
   await click(a,'#t3OrbitPause');assert.equal((await orbitStyle()).state,'running');
   // Capture a real tap without opening the external test website.
   await firstPlanet.evaluate(el=>el.addEventListener('click',e=>{e.preventDefault();el.dataset.testTapped=el.href;},{once:true}));
-  const target=await firstPlanet.boundingBox();await a.touchscreen.tap(target.x+target.width/2,target.y+target.height/2);
+  await firstPlanet.evaluate(el=>el.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'}));const target=await firstPlanet.boundingBox();await a.touchscreen.tap(target.x+target.width/2,target.y+target.height/2);
   assert.equal(await firstPlanet.getAttribute('data-test-tapped'),'https://www.facebook.com/aster.test');
   await a.emulateMedia({reducedMotion:'reduce'});assert.equal((await orbitStyle()).name,'none');
   await fits(a,'Animated Social Orbits');
