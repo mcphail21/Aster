@@ -19,6 +19,7 @@ function platformAnswer(question){
 const DAY=86400000, TTL=30*DAY, COOKIE='__Host-aster_session';
 const modes=['Neutral','Banter','Thoughtful','Intellectual','Debate','Professional'];
 const AUTH_TTL=15*60*1000, AUTH_CAP=50, AUTH_SEND_DAILY=30, AUTH_ATTEMPTS_DAILY=100;
+const AUTH_WINDOW=5*60*1000, AUTH_LIMITS=Object.freeze({invite:30,emailLink:15});
 // The authenticated owner has complimentary preview access. Optional operator configuration
 // adds approved testers. No request body or client-side value can change an entitlement.
 export function planFor(env,id){
@@ -74,6 +75,16 @@ export async function socialStore(storage,request){
  return storage.transaction(async tx=>{
   const get=k=>tx.get(k),put=(k,v)=>tx.put(k,v),del=k=>tx.delete(k);
   if(b.op==='founderPolicy'){const p=await get('founder:policy:v1');return json({registrationPaused:p?.registrationPaused===true,paidAIPaused:p?.paidAIPaused===true});}
+  // Fixed number of source buckets; no raw IPs or user-submitted identifiers are stored.
+  // Keep invite and email-link budgets separate. A transaction reserves each attempt before authentication.
+  if(b.op==='authAttempt'){
+   if(!Object.hasOwn(AUTH_LIMITS,b.kind)||typeof b.bucket!=='string'||!/^[a-f0-9]{3}$/.test(b.bucket))return err('Invalid authentication attempt.');
+   const key='auth:attempt:v1:'+b.kind+':'+b.bucket;
+   let rate=await get(key);
+   if(!rate||!Number.isSafeInteger(rate.until)||rate.until<=now||!Number.isSafeInteger(rate.count)||rate.count<0)rate={until:now+AUTH_WINDOW,count:0};
+   if(rate.count>=AUTH_LIMITS[b.kind])return json({error:'Too many sign-in attempts. Try again shortly.'},429,{'Retry-After':String(Math.max(1,Math.ceil((rate.until-now)/1000)))});
+   await put(key,{until:rate.until,count:rate.count+1});return json({ok:true});
+  }
   if(b.op==='inviteStatus'){if(!validId(b.id))return err('Invalid identity.');return json({deleted:(await get('p:'+b.id))?.deleted===true});}
   if(b.op==='lookup'){const s=hex(b.hash)?await get('s:'+b.hash):null;return json({session:s&&s.expires>now?s:null,registered:(await get('auth:accounts')||[]).filter(x=>!b.testEmailHash||x.emailHash===b.testEmailHash).map(x=>x.id)});}
   if(b.op==='emailStart'){
@@ -390,6 +401,9 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,strea
  if(d.op!=='personalAI'||d.attachment===undefined){if(bytes>44000||bytes>8192&&!['profileSave','create','groupAvatar','feedCreate'].includes(d.op))return err('Request too large.',413);}
  const stub=env.QUOTA.get(env.QUOTA.idFromName('aster-social-v1'));
  const store=body=>stub.fetch('https://social.internal/social',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+ // CF-Connecting-IP is set by Cloudflare at the public edge. Never use X-Forwarded-For or request-body IPs.
+ // Missing edge metadata shares a conservative fallback bucket.
+ const reserveAuth=async kind=>{try{const bucket=(await digest('auth-attempt:v1:'+ (req.headers.get('CF-Connecting-IP')||'unknown'))).slice(0,3);const r=await store({op:'authAttempt',kind,bucket});return r.ok?null:r.status===429?r:err('Sign-in temporarily unavailable.',503);}catch{return err('Sign-in temporarily unavailable.',503);}};
  const authMode=emailMode(env),testEmailHash=authMode==='test'?await digest(emailAddress(env.AUTH_TEST_EMAIL)):null;
  if(d.op==='authStatus')return json({emailRegistration:authMode!=='off',restrictedEmailTest:authMode==='test'});
  if(d.op==='emailStart'||d.op==='emailFinish'){
@@ -417,12 +431,14 @@ export async function handleSocial(req,env,{codes,identity,ai,registeredAI,strea
    return json({ok:true,message:'If the email and account details are eligible, a one-time link will arrive shortly.'});
   }
   if(!hex(d.token))return err('Invalid sign-in link.',400);
+  const limited=await reserveAuth('emailLink');if(limited)return limited;
   const token=random(),hash=await digest(token);
   const r=await store({op:'emailFinish',tokenHash:await digest(d.token),hash,stamp:random(),refCode:random(),betaIds,testEmailHash});
   if(!r.ok)return r;return json({ok:true},200,{'Set-Cookie':cookie(token,TTL/1000)});
  }
  if(d.op==='login'){
   if(d.adult!==true||d.agree!==true)return err('Adult beta and privacy acknowledgement required.');
+  const limited=await reserveAuth('invite');if(limited)return limited;
   const id=identity(new Request(u.origin,{headers:{Authorization:'Bearer '+clean(d.invite,128)}}),codes);if(!id)return err('Invalid or revoked invitation.',401);
   const token=random(),hash=await digest(token),stamp=await digest(codes.find(x=>x[0]===id)[1]);
   const r=await store({op:'login',id,hash,stamp,refCode:random(),ref:d.ref});
